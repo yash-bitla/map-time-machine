@@ -28,6 +28,22 @@ The costs and limits of this result:
 - **The gain is smaller in busy places on late dates.** In the weakest group, busy parts of Los Angeles on late dates, the median is 57%.
 - **The GeoParquet numbers come from an ideal reader.** It counts the bytes of the pages it needs in real files. No GeoParquet client ran, and I did not measure GeoParquet load time.
 
+### Scale
+
+A second builder works on one small part of the map at a time, so the data does not have to fit in memory. I tested it on Los Angeles copied up to 20 times, side by side. **The copies are not real data.** They test memory, time and correct answers. They do not show the size of a real country.
+
+| | 1 copy | 4 copies | 20 copies |
+|---|---:|---:|---:|
+| States (one version of one thing) | 5.8 million | 23.3 million | 116.4 million |
+| File size | 1.8 GB | 7.3 GB | 36.2 GB |
+| Median download per view | 137 KB | 135 KB | 133 KB |
+| Median index download per view | 14.0 KB | 15.0 KB | 15.5 KB |
+| Peak memory of the build | 3.6 GB | 5.0 GB | 6.8 GB |
+| Build time (M3 Pro, 8 workers) | 63 s | 262 s | 25 min |
+| Correct answers | 120 of 120 | 120 of 120 | 120 of 120 |
+
+**The file grows 20 times, and the download per view stays the same.** The first run failed my rule: the builder used too much memory, and I had placed the copies too near each other. The rule, the failed run and the fixes are in [`stage2/scale.py`](stage2/scale.py).
+
 ### Load time
 
 Load time depends on round trips more than on bytes. So the browser reader also downloads small gaps (up to 4 KB) between nearby pieces. That needs more bytes but fewer requests:
@@ -67,7 +83,7 @@ One file has three parts:
 
 | Part | Content |
 |---|---|
-| Header | 80 bytes: the box of all data and the size of each index level |
+| Header | 80 bytes (104 for very large files): the box of all data and the size of each index level |
 | Index | A small tree. Each node has up to 16 entries, grouped by place and time |
 | Pieces | One place for one period: photo rows, then diary rows, compressed with ZSTD |
 
@@ -124,6 +140,21 @@ node web/load.mjs                   # load time model
 
 </details>
 
+<details>
+<summary>Repeat the scale test</summary>
+
+You need the Los Angeles data from the steps above and about 90 GB of free disk space.
+
+```bash
+uv run stage2/copies.py 20
+uv run stage2/scale.py 1
+uv run stage2/scale.py 20           # about 30 minutes
+```
+
+To build a file from your own tables: `uv run stage2/build.py out.mtm table1.parquet table2.parquet`
+
+</details>
+
 These tests need no data:
 
 ```bash
@@ -145,7 +176,7 @@ I did a quick search on 28 December 2026. It was not a full review.
 
 - [ohsome-planet](https://github.com/GIScience/ohsome-planet) converts OpenStreetMap history to GeoParquet.
 - [OSM Undelete](https://github.com/iandees/undelete) shows recent changes in the browser with DuckDB-WASM and GeoParquet.
-- [PMTiles](https://docs.protomaps.com/pmtiles/) stores map tiles in one static file.
+- [PMTiles](https://docs.protomaps.com/pmtiles/) stores map tiles in one static file. [powermap-tiles](https://github.com/kreed/powermap-tiles/pull/25) uses it for the history of power lines, with a start and an end date on each thing. **I have not compared my format with this method yet.**
 
 ## Data and licenses
 

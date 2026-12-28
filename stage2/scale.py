@@ -23,6 +23,8 @@ RULE, written before the new builder had any result. GO needs all five:
 FIRST RUN, 2026-12-28: NO-GO. At 20 copies: memory 8.68 GB (limit 8), bytes per view x 1.716 (limit 1.1),
 index x 1.515 (limit 1.5). Time x 1.17 and all answers correct. Causes: the sort step and old workers kept
 memory (fixed in build.py), and the copies lay too near each other (fixed in copies.py). The rule did not change.
+SECOND RUN, 2026-12-28: GO. At 20 copies: memory 6.81 GB, time x 1.21, bytes per view x 0.968, index x 1.106,
+120 of 120 answers correct. At 1 copy: bytes per view x 0.9956 and stored bytes x 1.0022 of the stage 1 file.
 """
 import ctypes
 import json

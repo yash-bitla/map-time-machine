@@ -110,7 +110,8 @@ class File:
 
 def tests(q):
     """Column, which extreme decides, and the test of one view."""
-    x0, y0, x1, y1 = q["box"]
+    # float64 on purpose: NumPy rounds a plain Python float to 32 bits next to a 32-bit column.
+    x0, y0, x1, y1 = map(np.float64, q["box"])
     t = q["t"]
     return [("xmin", "lo", lambda v: v <= x1), ("xmax", "hi", lambda v: v >= x0),
             ("ymin", "lo", lambda v: v <= y1), ("ymax", "hi", lambda v: v >= y0),

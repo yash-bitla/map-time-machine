@@ -11,6 +11,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
+import pqcost
 from pqcost import FILTER, OUTPUT, File, cost
 
 
@@ -53,6 +54,13 @@ def test_rows_equal_a_full_scan(bbox):
     want = np.flatnonzero((c["xmin"] <= x1) & (c["xmax"] >= x0) & (c["ymin"] <= y1)
                           & (c["ymax"] >= y0) & (c["t0"] <= Q["t"]) & (c["t1"] > Q["t"]))
     assert len(want) and (rows == want).all()
+
+
+def test_32_bit_columns_are_compared_without_rounding_the_view():
+    v = np.array([72.8], "f4")
+    edge = float(v[0]) - 1e-6  # the thing starts just after the view ends
+    ok = dict((c, f) for c, _, f in pqcost.tests(dict(box=[0, 0, edge, 0], t=0)))["xmin"]
+    assert not ok(v)[0]
 
 
 def test_pages_beat_chunks_and_nothing_costs_only_the_footer():

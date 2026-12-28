@@ -214,10 +214,7 @@ class Layout:
 def floor(data, q, level=3):
     """Smallest size of the alive things over 2 orders and 2 tag encodings, no index."""
     _, _, slim, c, _ = data
-    keep = np.ones(len(c["t0"]), bool)
-    for col, _, ok in tests(q):
-        keep &= ok(c[col])
-    i = np.flatnonzero(keep)
+    i = scan(c, q)
     sizes = []
     for o in (np.arange(len(i)), np.argsort(hilbert((c["xmin"][i] + c["xmax"][i]) / 2,
                                                     (c["ymin"][i] + c["ymax"][i]) / 2)) if len(i) > 1 else None):
@@ -234,29 +231,38 @@ def floor(data, q, level=3):
     return min(sizes), i
 
 
-def score(layout, views, floors):
-    """All results of one layout. Stops if any answer is not exactly the rows of the full scan."""
-    res = []
+def scan(cols, q):
+    """The slow and simple answer: test every row."""
+    keep = np.ones(len(cols["t0"]), bool)
+    for col, _, ok in tests(q):
+        keep &= ok(cols[col])
+    return np.flatnonzero(keep)
+
+
+def score(layout, data, views, floors):
+    """All results of one layout. Stops if any answer is not exactly the rows of the full scan.
+    The default layout has 64-bit boxes. The others have 32-bit boxes, rounded outwards by at most
+    about 1.7 m, so they may return a few more things at the edge of the view, but never fewer."""
+    res, exact = [], layout.cfg["kind"] == "default"
     for q, (f, want) in zip(views, floors):
         got, rows, _ = layout.run(q)
-        if layout.cfg["kind"] == "default":  # 64-bit boxes: a thing on the very edge may differ by rounding
-            assert np.isin(rows, want).all() and len(want) - len(rows) <= 2
-        else:
-            assert np.array_equal(rows, want), layout.cfg
-        res.append(dict(**got, total=sum(got.values()), floor=f))
+        true = scan(data[1], q)
+        assert np.array_equal(rows, true if exact else want), layout.cfg
+        assert np.isin(true, rows).all()
+        res.append(dict(**got, total=sum(got.values()), floor=f, extra=len(rows) - len(true)))
     return res
 
 
-def decode_check(layout, tab, q):
-    """Read the used files with PyArrow, filter the real values, compare with the source table."""
-    x0, y0, x1, y1 = q["box"]
-    def alive(t):
-        return t.filter((pc.field("xmin") <= x1) & (pc.field("xmax") >= x0) & (pc.field("ymin") <= y1)
-                        & (pc.field("ymax") >= y0) & (pc.field("t0") <= q["t"]) & (pc.field("t1") > q["t"]))
+def decode_check(layout, data, q):
+    """Read the used files with PyArrow, filter the real values, compare with the source values."""
+    source = data[0] if layout.cfg["kind"] == "default" else data[2]
     keys = lambda t: sorted(zip(*(t[c].to_pylist() for c in OUTPUT)))
-    got = [r for f in layout.run(q)[2] for r in keys(alive(pq.read_table(pa.BufferReader(f.buf))))]
-    want = keys(alive(tab))
-    return len(set(got) ^ set(want)) <= 2 and len(want)  # 2: rounding at the very edge of the box
+    def alive(t):
+        return keys(t.take(pa.array(scan({k: t[k].to_numpy() for k in FILTER}, q))))
+    got = sorted(r for f in layout.run(q)[2] for r in alive(pq.read_table(pa.BufferReader(f.buf))))
+    want = alive(source)
+    assert got == want
+    return len(want)
 
 
 KD = dict(kind="kd", tags_dict=False)
@@ -304,7 +310,7 @@ def start(city):
 
 def trial(cfg, floors):
     lay = Layout(DATA, cfg)
-    return cfg, lay.stored, lay.secs, score(lay, DATA[4], floors)
+    return cfg, lay.stored, lay.secs, score(lay, DATA, DATA[4], floors)
 
 
 def main(city, mode, grid="order", workers="5"):
@@ -331,14 +337,13 @@ def main(city, mode, grid="order", workers="5"):
         with ThreadPoolExecutor(3) as pool:
             floors = list(pool.map(lambda q: floor(data, q, cfg.get("level", 3)), views))
         lay = Layout(data, cfg, int(workers))
-        res = score(lay, views, floors)
-        ok = [decode_check(lay, data[0], q) for q in views[::20]]
-        assert all(n is not False for n in ok), ok
+        res = score(lay, data, views, floors)
+        ok = [decode_check(lay, data, q) for q in views[::20]]
         (d / f"test_{grid}.json").write_text(json.dumps(dict(cfg=cfg, stored=lay.stored, results=[
             {k: q[k] for k in ("area", "period", "km", "n_alive")} | r for q, r in zip(views, res)])))
         print(f"{city} {grid}: {len(res)} views, every answer equals the full scan. "
               f"{len(ok)} views decoded from the real files, {sum(ok)} things compared. "
-              f"Stored {lay.stored/1e6:.0f} MB, {len(lay.sets)} periods, {lay.secs:.0f} s")
+              f"At most {max(r['extra'] for r in res)} extra at the edge. Stored {lay.stored/1e6:.0f} MB, {len(lay.sets)} periods, {lay.secs:.0f} s")
 
 
 if __name__ == "__main__":

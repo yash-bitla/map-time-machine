@@ -102,6 +102,8 @@ function saveAddress() {
 }
 function update() {
   $('date').textContent = say(state.day); $('day').value = state.day;
+  // Within 100 m of a place, the menu names it. After a drag it does not, so the same place can be chosen again.
+  $('place').value = Object.keys(PLACES).find(n => Math.hypot((PLACES[n][0] - state.x) / kx(), (PLACES[n][1] - state.y) / KY) < .1) ?? '';
   clearTimeout(addressTimer); addressTimer = setTimeout(saveAddress, 400); // Safari allows few changes
   if (shown) paint(); // move the old picture at once, then load
   dirty = true;
@@ -143,6 +145,7 @@ const zoom = (f, at) => {
   const dx = at ? (at[0] - c.left) / c.width - .5 : 0, dy = at ? .5 - (at[1] - c.top) / c.height : 0;
   move(state.x + dx * state.km * kx() * g, state.y + dy * state.km * KY * c.height / c.width * g, km);
 };
+$('place').add(Object.assign(new Option('Choose a place', ''), { disabled: true, hidden: true }));
 for (const name of Object.keys(PLACES)) $('place').add(new Option(name));
 $('place').onchange = e => { $('thing').hidden = true; move(...PLACES[e.target.value], 2); };
 Object.assign($('day'), { min: FIRST, max: LAST });

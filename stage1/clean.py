@@ -28,7 +28,10 @@ WITH raw AS (
 ), alive AS (
   -- A DELETION row keeps the old shape and an end date in 2222, so it must go.
   -- Untagged things are not drawn. Rows with no length are never visible.
-  SELECT * FROM raw
+  SELECT * FROM (
+    -- In a few source rows the end is some seconds after the next start. End them at the next start.
+    SELECT * REPLACE (least(t1, coalesce(lead(t0) OVER (PARTITION BY osm_type, osm_id
+      ORDER BY t0, version, minor_version), t1)) AS t1) FROM raw)
   WHERE contribution_type IS DISTINCT FROM 'DELETION' AND n_tags > 0
     AND t0 < t1 AND geom IS NOT NULL
 ), marked AS (

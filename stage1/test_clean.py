@@ -57,6 +57,11 @@ def test_deleted_then_restored_stays_two_states():
     assert [r[:3] for r in got] == [(1, 2010, 2012), (1, 2014, 2222)]
 
 
+def test_late_end_is_cut_at_next_start():
+    got = states([(1, 1, 0, "CREATION", 2010, 2016, CAFE, "a"), (1, 2, 0, "TAG", 2015, 2222, BANK, "a")])
+    assert [r[:3] for r in got] == [(1, 2010, 2015), (1, 2015, 2222)]
+
+
 def test_untagged_removed():
     got = states([(1, 1, 0, "CREATION", 2010, 2222, "{}::MAP(VARCHAR,VARCHAR)", "a"),
                   (2, 1, 0, "CREATION", 2010, 2222, CAFE, "a")])

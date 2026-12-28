@@ -131,7 +131,8 @@ def index(p, fan, comp):
             a, c = grid(part["x0"], part["x1"], x0, x1)
             b, d = grid(part["y0"], part["y1"], y0, y1)
             nodes.append(dict(x0=a, y0=b, x1=c, y1=d, d0=part["d0"], d1=part["d1"], len=part.get("len")))
-            below += zip(ungrid(a, x0, x1).tolist(), ungrid(b, y0, y1).tolist(), ungrid(c, x0, x1).tolist(), ungrid(d, y0, y1).tolist())
+            if e is not p:  # the boxes of the pieces themselves are not needed
+                below += zip(ungrid(a, x0, x1).tolist(), ungrid(b, y0, y1).tolist(), ungrid(c, x0, x1).tolist(), ungrid(d, y0, y1).tolist())
         plan.append(nodes)
         boxes = below
     # From the bottom: lengths are known only after compression. "first" is the start of the first child,

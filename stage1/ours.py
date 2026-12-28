@@ -59,7 +59,12 @@ def prepare(city):
 
 
 def start(city, path, cfg):
-    tab = pa.ipc.open_file(pa.memory_map(str(path))).read_all()
+    x0, y0, x1, y1 = CITIES[city][0]  # not from the data: a few very long lines would inflate it
+    fill(pa.ipc.open_file(pa.memory_map(str(path))).read_all(), cfg, (x1 - x0) * (y1 - y0))
+
+
+def fill(tab, cfg, area):
+    """Make one table ready for split and grow. Each column must be one chunk."""
     W.update({k: tab[k].chunk(0).to_numpy() for k in tab.column_names if k not in ("tags", "geom")})
     W.update(cfg=cfg, tags=tab["tags"].chunk(0), geom=tab["geom"].chunk(0))
     size = lambda a: np.diff(np.frombuffer(a.buffers()[1], "i4", len(a) + 1, a.offset * 4))
@@ -70,8 +75,7 @@ def start(city, path, cfg):
     W["size"] = np.maximum(W["xmax"] - W["xmin"], W["ymax"] - W["ymin"])
     lat = float(np.median(W["cy"][::97]))
     W["kx"], W["ky"] = 1 / (111.32 * math.cos(math.radians(lat))), 1 / 111.32
-    x0, y0, x1, y1 = CITIES[city][0]  # not from the data: a few very long lines would inflate it
-    W["area"] = (x1 - x0) * (y1 - y0)
+    W["area"] = area
 
 
 def box(i):

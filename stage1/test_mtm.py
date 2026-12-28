@@ -74,7 +74,7 @@ def test_boxes_only_grow_when_they_are_rounded():
         assert (mtm.ungrid(a, u, v) <= lo).all() and (mtm.ungrid(b, u, v) >= hi).all()
 
 
-@pytest.mark.parametrize("fan", [3, 5, 64, 500])  # from five levels to one
+@pytest.mark.parametrize("fan", [2, 3, 5, 64, 500])  # from seven levels to one
 def test_reader_equals_a_full_scan_and_counts_all_bytes(fan):
     rows, data = small_file(fan=fan)
     r, seen = np.random.default_rng(3), []

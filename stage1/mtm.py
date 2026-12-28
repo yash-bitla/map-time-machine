@@ -1,6 +1,7 @@
 """The smallest version of our format: one static file, read by byte ranges.
 
-  header  80 bytes: "MTM1", the length of the root node, the box of everything, the size of each level
+  header  80 bytes: "MTM1", the length of the root node, the box of everything, the size of each level.
+          "MTM2" is the same with 104 bytes: room for 8 levels, not 5. The writer uses it only when needed
   index   a tree. A node has up to `fan` entries: box (2 bytes per side, inside the box of the node,
           rounded outwards), days, length. An entry points to a lower node or to a piece.
           Neighbours in the tree are near in place AND in time, so a view reads few nodes
@@ -151,7 +152,10 @@ def index(p, fan, comp):
     body = b"".join(b"".join(blobs) for blobs in packed[::-1])
     # The reader needs the start of each level: one 8-byte number per level after the header.
     sizes = [sum(map(len, blobs)) for blobs in packed[::-1]]
-    return struct.pack(HEAD, b"MTM1", sizes[0], *whole) + struct.pack("<5Q", *(sizes + [0] * 5)[:5]) + body
+    room = 5 if len(sizes) <= 5 else 8
+    assert len(sizes) <= room, "too many index levels, use a larger fan"
+    magic = b"MTM1" if room == 5 else b"MTM2"
+    return struct.pack(HEAD, magic, sizes[0], *whole) + struct.pack(f"<{room}Q", *sizes, *[0] * (room - len(sizes))) + body
 
 
 class Reader:
@@ -176,8 +180,11 @@ class Reader:
         size = struct.calcsize(HEAD) + 40
         head = get([(0, size)], "index")[0]
         magic, n, *whole = struct.unpack_from(HEAD, head)
-        assert magic == b"MTM1"
-        levels = [v for v in struct.unpack_from("<5Q", head, size - 40) if v]
+        assert magic in (b"MTM1", b"MTM2")
+        if magic == b"MTM2":
+            head += get([(size, 24)], "index")[0]
+        levels = [v for v in struct.unpack_from(f"<{(len(head) - 40) // 8}Q", head, size - 40) if v]
+        size = len(head)
         pieces_at, level_at = size + sum(levels), size
         nodes, want = [(size, n, whole)], []
         for depth in range(len(levels)):

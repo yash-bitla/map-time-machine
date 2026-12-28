@@ -2,7 +2,7 @@
 import { decompress } from './vendor/fzstd.js';
 
 export const DAY = 86400;
-const HEAD = 80, STEPS = 65535;
+const STEPS = 65535;
 
 // All first bytes, then all second bytes, and so on, back to numbers.
 function unplanes(raw, pos, n, width) {
@@ -104,12 +104,13 @@ export class Reader {
       // The root node has at most 16 entries, so the first 512 bytes hold the header and the root.
       const buf = await this.fetchRange(0, 512), dv = new DataView(buf.buffer, buf.byteOffset);
       this.log.push([512]); this.total.bytes += 512; this.total.requests++;
-      if (String.fromCharCode(...buf.subarray(0, 4)) !== 'MTM1') throw new Error('not an MTM1 file');
+      const head = { MTM1: 80, MTM2: 104 }[String.fromCharCode(...buf.subarray(0, 4))]; // room for 5 or 8 index levels
+      if (!head) throw new Error('not an MTM file');
       this.box = [8, 16, 24, 32].map(p => dv.getFloat64(p, true));
-      this.levels = [40, 48, 56, 64, 72].map(p => Number(dv.getBigUint64(p, true))).filter(Boolean);
-      this.piecesAt = HEAD + this.levels.reduce((a, b) => a + b, 0);
-      this.root = { at: HEAD, len: dv.getUint32(4, true), box: this.box };
-      if (HEAD + this.root.len <= 512) this.nodes.set(HEAD, this.node(decompress(buf.subarray(HEAD, HEAD + this.root.len))));
+      this.levels = Array.from({ length: (head - 40) / 8 }, (_, i) => Number(dv.getBigUint64(40 + i * 8, true))).filter(Boolean);
+      this.piecesAt = head + this.levels.reduce((a, b) => a + b, 0);
+      this.root = { at: head, len: dv.getUint32(4, true), box: this.box };
+      if (head + this.root.len <= 512) this.nodes.set(head, this.node(decompress(buf.subarray(head, head + this.root.len))));
     })();
     return this.ready;
   }
@@ -124,7 +125,7 @@ export class Reader {
   async find([x0, y0, x1, y1], t) {
     await this.open();
     const day = Math.floor(t / DAY), want = [];
-    let nodes = [this.root], levelAt = HEAD;
+    let nodes = [this.root], levelAt = this.root.at;
     for (const size of this.levels) {
       levelAt += size;
       await this.load(nodes, this.nodes, raw => this.node(raw));

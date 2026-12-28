@@ -60,7 +60,7 @@ def main(city):
     con.execute(f"CREATE TABLE states AS {STATES}")
     con.execute(f"""COPY (SELECT * FROM states ORDER BY osm_type, osm_id, t0)
                     TO '{d}/states.parquet' (FORMAT parquet, COMPRESSION zstd)""")
-    one = lambda q: con.sql(q).fetchone()
+    one = lambda q: con.sql(q).fetchall()[0]
     print("fetched rows", one("SELECT count(*) FROM src")[0])
     print("states, things", *one("SELECT count(*), count(DISTINCT (osm_type, osm_id)) FROM states"))
     print("overlapping states (must be 0)", one("""SELECT count(*) FROM (

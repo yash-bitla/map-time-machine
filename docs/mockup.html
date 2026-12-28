@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Time Machine mockup</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1c2330; --muted: #5d6879; --line: #d9dee7;
+    --blue: #2563eb; --blue-bg: #e6eefc; --green: #15803d; --green-bg: #e2f5e9;
+    --amber: #b45309; --amber-bg: #fdf0d9; --red: #b91c1c; --red-bg: #fbe4e4; --code: #eef1f6;
+    --land: #f1eee4; --water: #a9d3ea; --park: #c6e2b5; --road: #ffffff; --edge: #a79f8b; --house: #cfc4ae; --place: #8d6bb0; --maptext: #2b2a26;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1a202a; --ink: #e6e9ef; --muted: #9aa5b6; --line: #2d3644;
+      --blue: #6ea0ff; --blue-bg: #1b2a47; --green: #5fd38a; --green-bg: #173325;
+      --amber: #f0b45c; --amber-bg: #3a2c14; --red: #ff8a8a; --red-bg: #3d1c1c; --code: #232b38;
+      --land: #252a2d; --water: #24506b; --park: #2f4a30; --road: #8b919b; --edge: #14181c; --house: #4b4f55; --place: #a583cc; --maptext: #f1f1ee;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; } h2 { font-size: 22px; margin: 0 0 8px; } h3 { font-size: 16px; margin: 16px 0 6px; }
+  p { margin: 8px 0; } .lead { color: var(--muted); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 20px 0; }
+  .num { display: inline-flex; width: 28px; height: 28px; border-radius: 50%; background: var(--blue); color: #fff; align-items: center; justify-content: center; font-size: 14px; margin-right: 8px; }
+  code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13.5px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  .box { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--card); text-align: center; }
+  .box small { display: block; color: var(--muted); font-size: 12.5px; }
+  .b-blue { border-color: var(--blue); background: var(--blue-bg); } .b-green { border-color: var(--green); background: var(--green-bg); }
+  .b-amber { border-color: var(--amber); background: var(--amber-bg); } .b-red { border-color: var(--red); background: var(--red-bg); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin: 10px 0; }
+  .arrow { color: var(--muted); font-size: 20px; }
+  button, select { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; } button:disabled { opacity: .45; cursor: default; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
+  .controls label { color: var(--muted); font-size: 14px; }
+  .stepbar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0 10px; }
+  .stepbar > div { height: 100%; background: var(--blue); transition: width .2s; }
+  svg.plot { width: 100%; max-width: 640px; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: crosshair; display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; } th { background: var(--code); }
+  .ok { color: var(--green); font-weight: 600; } .warn { color: var(--amber); font-weight: 600; } .bad { color: var(--red); font-weight: 600; }
+  .note { border-left: 4px solid var(--amber); background: var(--amber-bg); padding: 8px 12px; border-radius: 4px; margin: 10px 0; }
+  .calc { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; } .big { font-size: 22px; font-weight: 700; }
+
+  .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .maps.one { grid-template-columns: 1fr; }
+  .maps figure { margin: 0; min-width: 0; } .maps figcaption { font-weight: 700; margin-bottom: 4px; }
+  svg.map { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: var(--land); }
+  svg.map text { fill: var(--maptext); font: 600 19px -apple-system, "Segoe UI", sans-serif; paint-order: stroke; stroke: var(--land); stroke-width: 5px; stroke-linejoin: round; }
+  .date { font-size: 32px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--blue); height: 32px; }
+  .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  ul.log { margin: 6px 0; padding-left: 20px; } ul.log li { margin: 2px 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .two > div { min-width: 0; }
+  svg.strip, svg.dots { width: 100%; height: auto; display: block; }
+  svg.strip text, svg.dots text { fill: var(--ink); font: 14px -apple-system, "Segoe UI", sans-serif; }
+  @media (max-width: 640px) { .maps, .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Map Time Machine</h1>
+  <p class="lead">A mockup of the finished website. Pebble Bay is a made-up town, and all its edits and sizes are made-up too.</p>
+
+  <section id="s1">
+    <h2><span class="num">1</span>The finished website</h2>
+    <p>Drag the slider. The left map goes back in time. The right map stays at the newest date.</p>
+    <div class="controls">
+      <span class="date" id="date"></span>
+      <button id="play" class="primary">Play</button>
+      <label>Look at <select id="view"></select></label>
+      <label><input type="checkbox" id="fresh" checked> Color last 12 months orange</label>
+      <label><input type="checkbox" id="both" checked> Show newest map too</label>
+    </div>
+    <input type="range" id="month" min="0" max="215" value="66" aria-label="Month">
+    <div class="ends"><span>Jan 2008</span><span>Dec 2025</span></div>
+    <div class="maps" id="maps">
+      <figure><figcaption id="capA"></figcaption><svg class="map" id="mapA" viewBox="0 0 800 480" role="img" aria-label="Map at the chosen date"></svg></figure>
+      <figure id="figB"><figcaption>Dec 2025 (newest)</figcaption><svg class="map" id="mapB" viewBox="0 0 800 480" role="img" aria-label="Newest map"></svg></figure>
+    </div>
+    <p id="info" class="lead">Click a road or a building to see when a volunteer first mapped it.</p>
+    <div class="two">
+      <div><h3>Latest edits at this date</h3><ul class="log" id="log"></ul></div>
+      <div><h3>What your browser downloaded</h3>
+        <div class="big" id="kb"></div><div class="stepbar"><div id="kbbar"></div></div>
+        <p id="kbmath" class="mono"></p><p id="kbwhy"></p>
+        <button id="forget">Forget the downloads</button></div>
+    </div>
+    <div class="note">The slider shows when people <b>mapped</b> a thing, not when people <b>built</b> it. In this story, the Old Bridge is from 1930, but a volunteer mapped it in June 2013.</div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="num">2</span>The puzzle: how do we remember every month?</h2>
+    <p>Think of a notebook for one square of the map. It starts with 1,000 things. Volunteers make 100 edits each month for 10 years.</p>
+    <div class="controls">
+      <label>Way to remember <select id="way"><option value="photos">A new photo every month</option><option value="diary">One photo, then a diary</option><option value="mix" selected>A photo every year + a diary</option></select></label>
+    </div>
+    <label for="ask">Month you ask for: <b id="asklabel"></b></label>
+    <input type="range" id="ask" min="1" max="120" value="66">
+    <svg class="strip" id="strip" viewBox="0 0 800 100" role="img" aria-label="Photos and diary pages"></svg>
+    <p class="lead">Tall bars are photos. Short bars are diary months. <span class="warn">Orange</span> bars are the parts that the browser must read now.</p>
+    <div class="calc" id="cost"></div>
+    <p id="verdict"></p>
+    <div class="note">These numbers are made-up for the example. We also keep the town at 1,000 things to make the arithmetic simple.</div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="num">3</span>The trap: a road can change in secret</h2>
+    <p>A road is like a connect-the-dots puzzle. Its card lists only the names of the dots. Each dot keeps its own position.</p>
+    <div class="controls"><button id="move" class="primary">Move dot C</button><button id="rename">Rename the road</button><button id="again">Start again</button></div>
+    <svg class="dots" id="dots" viewBox="0 0 800 220" role="img" aria-label="A road made from four dots"></svg>
+    <div class="calc" id="cards"></div>
+    <p id="trap"></p>
+  </section>
+
+  <section id="s4">
+    <h2><span class="num">4</span>What each part becomes in real software</h2>
+    <table><tr><th>In the story</th><th>In the project</th><th>Skill</th></tr>
+      <tr><td>Cut the map into squares</td><td>Map tiles and an index</td><td>Search by place</td></tr>
+      <tr><td>Photo + diary</td><td>Snapshots and change logs</td><td>Storage design</td></tr>
+      <tr><td>Fetch only some pages</td><td>HTTP range requests</td><td>Web performance</td></tr>
+      <tr><td>Follow the secret dot moves</td><td>Rebuild shape history</td><td>Data engineering</td></tr>
+      <tr><td>Draw the town quickly</td><td>WebAssembly and map drawing</td><td>Graphics</td></tr></table>
+    <p><b>One-breath answer:</b> "I built a map with a time slider. It needs no database server, because the browser fetches only the few small pieces for one place and one date."</p>
+  </section>
+</main>
+
+<script>
+// LOGIC START
+const LAST = 215, YEARS = 18, COLS = 4, ROWS = 3, KB = 12;
+const NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function label(m) { return NAMES[m % 12] + " " + (2008 + Math.floor(m / 12)); }
+
+// The diary of Pebble Bay. Each entry: month, action, id, data.
+const DOTS = {A:[20,250],B:[205,275],C:[385,250],D:[565,230],E:[190,50],F:[210,440],G:[350,40],H:[390,440],I:[560,50],J:[640,440],K:[780,240]};
+const HAND = [
+  [6,"add","main",{kind:"road",name:"Main Street",dots:["A","B","C"]}],
+  [14,"add","mill",{kind:"road",name:"Mill Road",dots:["E","B","F"]}],
+  [24,"add","cinema",{kind:"place",name:"Cinema",at:[90,310]}],
+  [34,"add","hill",{kind:"road",name:"Hill Road",dots:["G","C","H"]}],
+  [40,"move","B",[200,240]],
+  [47,"add","school",{kind:"place",name:"School",at:[290,150]}],
+  [50,"add","cross",{kind:"road",name:"Cross Lane",dots:["E","G"]}],
+  [58,"add","park",{kind:"park",name:"River Park",at:[285,350]}],
+  [65,"add","bridge",{kind:"road",name:"Old Bridge",dots:["C","D"]}],
+  [72,"move","G",[385,50]],
+  [80,"add","east",{kind:"road",name:"East Street",dots:["I","D","J"]}],
+  [95,"add","south",{kind:"road",name:"South Lane",dots:["F","H"]}],
+  [100,"add","hospital",{kind:"place",name:"Hospital",at:[680,140]}],
+  [110,"add","lake",{kind:"road",name:"Lake Avenue",dots:["D","K"]}],
+  [120,"move","J",[590,440]],
+  [130,"rename","mill","Station Road"],
+  [140,"remove","cinema",null],
+  [150,"add","library",{kind:"place",name:"Library",at:[90,310]}]
+];
+function segDist(p, a, b) {
+  const dx = b[0]-a[0], dy = b[1]-a[1];
+  const t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy) / (dx*dx + dy*dy)));
+  return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy);
+}
+function makeHouses() {
+  const end = Object.assign({}, DOTS); HAND.forEach(e => { if (e[1] === "move") end[e[2]] = e[3]; });
+  const segs = [], spots = [], out = [];
+  HAND.forEach(e => {
+    if (e[1] !== "add") return;
+    if (e[3].dots) for (let i = 1; i < e[3].dots.length; i++) [DOTS, end].forEach(d => segs.push([d[e[3].dots[i-1]], d[e[3].dots[i]]]));
+    else spots.push([e[3].at, e[3].kind === "park" ? 78 : 52]);
+  });
+  let n = 0;
+  for (let y = 30; y < 470; y += 34) for (let x = 30; x < 790; x += 38) {
+    if (x > 425 && x < 525) continue;
+    if (segs.some(s => segDist([x,y], s[0], s[1]) < 26) || spots.some(s => Math.hypot(x-s[0][0], y-s[0][1]) < s[1])) continue;
+    const r = (x * 7 + y * 13 + n * 31) % 100, start = x < 425 ? 22 : 84;
+    out.push([start + Math.floor(r * (212 - start) / 100), "add", "house" + n, {kind:"house", name:"House " + (n + 1), at:[x,y]}]);
+    n++;
+  }
+  return out;
+}
+const DIARY = HAND.concat(makeHouses()).map((e, i) => [e, i]).sort((a, b) => a[0][0] - b[0][0] || a[1] - b[1]).map(p => p[0]);
+
+function empty() { return {dots: Object.assign({}, DOTS), things: {}}; }
+function clone(s) { const t = {}; for (const k in s.things) t[k] = Object.assign({}, s.things[k]); return {dots: Object.assign({}, s.dots), things: t}; }
+function apply(s, e) {
+  if (e[1] === "add") s.things[e[2]] = Object.assign({since: e[0]}, e[3]);
+  if (e[1] === "move") s.dots[e[2]] = e[3];
+  if (e[1] === "rename") s.things[e[2]].name = e[3];
+  if (e[1] === "remove") delete s.things[e[2]];
+}
+function replay(m) { const s = empty(); DIARY.forEach(e => { if (e[0] <= m) apply(s, e); }); return s; }
+// One photo at the start of each year. Then apply the diary of that year only.
+const PHOTOS = Array.from({length: YEARS}, (_, y) => replay(y * 12 - 1));
+function fromPhoto(m) {
+  const y = Math.floor(m / 12), s = clone(PHOTOS[y]);
+  DIARY.forEach(e => { if (e[0] >= y * 12 && e[0] <= m) apply(s, e); });
+  return s;
+}
+function sentence(e) {
+  const nm = e[3] && e[3].name;
+  if (e[1] === "add") return "Someone added " + nm;
+  if (e[1] === "move") return "Someone corrected the position of a road dot";
+  if (e[1] === "rename") return "Someone changed a road name to " + e[3];
+  return "Someone removed the " + e[2];
+}
+function pieces(view, months) {
+  const squares = view === "all" ? Array.from({length: COLS * ROWS}, (_, i) => i) : [+view], out = [];
+  [...new Set(months.map(m => Math.floor(m / 12)))].forEach(y => squares.forEach(q => out.push(q + "/" + y)));
+  return out;
+}
+function cost(way, m) {
+  if (way === "photos") return {store: 120 * 1000, read: 1000, from: m, storeText: "120 photos x 1,000", readText: "1 photo x 1,000"};
+  if (way === "diary") return {store: 1000 + 120 * 100, read: 1000 + m * 100, from: 0, storeText: "1,000 + (120 x 100)", readText: "1,000 + (" + m + " x 100)"};
+  const from = Math.min(9, Math.floor(m / 12)) * 12;
+  return {store: 10 * 1000 + 120 * 100, read: 1000 + (m - from) * 100, from: from, storeText: "(10 x 1,000) + (120 x 100)", readText: "1,000 + (" + (m - from) + " x 100)"};
+}
+function shapes(moves, renames) { return {card: 1 + renames, real: 1 + renames + moves}; }
+function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+// LOGIC END
+
+(function () {
+  const $ = id => document.getElementById(id);
+  function draw(s, now, mark) {
+    const order = {park: 0, house: 1, road: 2, place: 3}, list = Object.keys(s.things).sort((a, b) => order[s.things[a].kind] - order[s.things[b].kind]);
+    const fresh = t => mark && now - t.since < 12;
+    let shapesOut = '<path d="M455 0 C430 130 500 230 465 330 S480 430 460 480 L505 480 C530 420 495 390 510 330 S485 130 500 0Z" fill="var(--water)"/>', words = "";
+    const roads = list.filter(k => s.things[k].kind === "road");
+    const pts = t => t.dots.map(d => s.dots[d].join(",")).join(" ");
+    let roadsOut = roads.map(k => '<polyline points="' + pts(s.things[k]) + '" fill="none" stroke="var(--edge)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>').join("");
+    roads.forEach(k => { const t = s.things[k]; roadsOut += '<polyline data-id="' + k + '" points="' + pts(t) + '" fill="none" stroke="' + (fresh(t) ? "#f28c28" : "var(--road)") + '" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'; });
+    let top = "";
+    list.forEach(k => {
+      const t = s.things[k], hot = fresh(t); if (t.kind === "road") return;
+      const x = t.at[0], y = t.at[1];
+      if (t.kind === "park") { shapesOut += '<rect data-id="' + k + '" x="' + (x-62) + '" y="' + (y-48) + '" width="124" height="96" rx="22" fill="' + (hot ? "#f28c28" : "var(--park)") + '"/>'; words += '<text x="' + x + '" y="' + (y+6) + '" text-anchor="middle">' + t.name + '</text>'; }
+      if (t.kind === "house") shapesOut += '<rect data-id="' + k + '" x="' + (x-10) + '" y="' + (y-8) + '" width="20" height="16" rx="2" fill="' + (hot ? "#f28c28" : "var(--house)") + '"/>';
+      if (t.kind === "place") { top += '<rect data-id="' + k + '" x="' + (x-24) + '" y="' + (y-16) + '" width="48" height="32" rx="4" fill="' + (hot ? "#f28c28" : "var(--place)") + '"/>'; words += '<text x="' + x + '" y="' + (y+36) + '" text-anchor="middle">' + t.name + '</text>'; }
+    });
+    [["main",90,232],["mill",112,130],["hill",392,362],["bridge",480,215],["east",610,340],["lake",690,268]].forEach(w => { if (s.things[w[0]]) words += '<text x="' + w[1] + '" y="' + w[2] + '" text-anchor="middle">' + s.things[w[0]].name + '</text>'; });
+    return shapesOut + roadsOut + top + words;
+  }
+
+  $("view").innerHTML = '<option value="all" selected>Whole town (12 squares)</option>' + Array.from({length: 12}, (_, i) => '<option value="' + i + '">Square ' + (i + 1) + '</option>').join("");
+  let have = new Set(), timer = null, states = {};
+  function render() {
+    const m = +$("month").value, view = $("view").value || "all", both = $("both").checked;
+    const s = fromPhoto(m), end = fromPhoto(LAST); states = {mapA: s, mapB: end};
+    $("date").textContent = label(m); $("capA").textContent = label(m);
+    $("mapA").innerHTML = draw(s, m, $("fresh").checked) + (Object.keys(s.things).length ? "" : '<text x="400" y="240" text-anchor="middle">Nobody has mapped this town yet</text>');
+    $("mapB").innerHTML = draw(end, LAST, false);
+    const box = view === "all" ? "0 0 800 480" : (view % COLS) * 200 + " " + Math.floor(view / COLS) * 160 + " 200 160";
+    [$("mapA"), $("mapB")].forEach(e => { if (e.setAttribute) e.setAttribute("viewBox", box); });
+    $("figB").style.display = both ? "" : "none"; $("maps").className = both ? "maps" : "maps one";
+    const recent = DIARY.filter(e => e[0] <= m).slice(-4).reverse();
+    $("log").innerHTML = recent.length ? recent.map(e => "<li><b>" + label(e[0]) + ":</b> " + sentence(e) + "</li>").join("") : "<li>No edits yet</li>";
+    const need = pieces(view, both ? [m, LAST] : [m]), fetched = need.filter(p => !have.has(p)); fetched.forEach(p => have.add(p));
+    const total = COLS * ROWS * YEARS;
+    $("kb").textContent = fmt(have.size * KB) + " KB of " + fmt(total * KB) + " KB";
+    $("kbbar").style.width = have.size / total * 100 + "%";
+    $("kbmath").textContent = have.size + " pieces x " + KB + " KB = " + fmt(have.size * KB) + " KB";
+    $("kbwhy").textContent = fetched.length ? "The browser just fetched " + fetched.length + " new piece" + (fetched.length === 1 ? "" : "s") + ". One piece holds one square for one year." : "Nothing new to fetch. The browser already has these pieces.";
+  }
+  function stop() { if (timer) clearInterval(timer); timer = null; $("play").textContent = "Play"; }
+  $("month").addEventListener("input", () => { stop(); render(); });
+  ["view", "fresh", "both"].forEach(id => $(id).addEventListener("change", render));
+  $("forget").addEventListener("click", () => { have = new Set(); render(); });
+  $("play").addEventListener("click", () => {
+    if (timer) return stop();
+    if (+$("month").value >= LAST) $("month").value = 0;
+    $("play").textContent = "Pause";
+    timer = setInterval(() => { $("month").value = +$("month").value + 1; render(); if (+$("month").value >= LAST) stop(); }, 90);
+  });
+  ["mapA", "mapB"].forEach(id => $(id).addEventListener("click", ev => {
+    const hit = ev.target && ev.target.closest && ev.target.closest("[data-id]"); if (!hit) return;
+    const t = states[id].things[hit.getAttribute("data-id")]; $("info").textContent = t.name + ": a volunteer first mapped it in " + label(t.since) + ".";
+  }));
+
+  function renderWay() {
+    const way = $("way").value, m = +$("ask").value, c = cost(way, m); let bars = "";
+    for (let i = 0; i <= 120; i++) {
+      const x = 10 + i * 6.45, photo = way === "photos" ? i > 0 : way === "diary" ? i === 0 : i % 12 === 0 && i < 120;
+      if (way !== "photos" && i > 0) bars += '<rect x="' + x + '" y="62" width="4" height="22" fill="' + (i > c.from && i <= m ? "#f28c28" : "var(--line)") + '"/>';
+      if (photo) bars += '<rect x="' + (x - 1) + '" y="12" width="' + (way === "photos" ? 4 : 6) + '" height="44" fill="' + (i === c.from ? "#f28c28" : "var(--blue)") + '"/>';
+    }
+    $("strip").innerHTML = bars; $("asklabel").textContent = m + " of 120";
+    const all = ["photos", "diary", "mix"].map(w => cost(w, m)), worst = ["photos", "diary", "mix"].map(w => cost(w, 120).read);
+    $("cost").innerHTML = '<div class="box b-blue"><small>Space in the notebook</small><div class="big">' + fmt(c.store) + '</div><small>' + c.storeText + '</small></div><div class="box b-amber"><small>Things to read now</small><div class="big">' + fmt(c.read) + '</div><small>' + c.readText + '</small></div>';
+    $("verdict").textContent = way === "photos" ? "Reading is quick, but the notebook is huge: " + fmt(all[0].store) + " against " + fmt(all[2].store) + " for yearly photos." : way === "diary" ? "The notebook is small, but late months are slow. Month 120 needs " + fmt(worst[1]) + " reads." : "This is the middle way. The notebook stays small, and no month needs more than " + fmt(worst[2]) + " reads.";
+  }
+  $("way").addEventListener("change", renderWay); $("ask").addEventListener("input", renderWay);
+
+  let moves = 1, renames = 0;
+  function renderDots() {
+    const ys = [110, 60, 150, 85, 175], cy = ys[moves % 5], old = ys[(moves + 4) % 5], c = shapes(moves, renames);
+    const pts = [["A",80,120],["B",290,90],["C",510,cy],["D",720,110]];
+    $("dots").innerHTML = (moves ? '<polyline points="80,120 290,90 510,' + old + ' 720,110" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="7 7"/>' : "") +
+      '<polyline points="' + pts.map(p => p[1] + "," + p[2]).join(" ") + '" fill="none" stroke="var(--blue)" stroke-width="7" stroke-linejoin="round"/>' +
+      pts.map(p => '<circle cx="' + p[1] + '" cy="' + p[2] + '" r="11" fill="' + (p[0] === "C" ? "#f28c28" : "var(--blue)") + '"/><text x="' + (p[1] - 5) + '" y="' + (p[2] + 34) + '">' + p[0] + '</text>').join("") + (moves ? '<text x="20" y="212">The dashed line is the road before the last move.</text>' : "");
+    $("cards").innerHTML = '<div class="box b-blue"><small>The road card says</small><div class="big">version ' + c.card + '</div><small>dots A, B, C, D</small></div><div class="box b-amber"><small>The road really had</small><div class="big">' + c.real + (c.real === 1 ? " look" : " looks") + '</div><small>1 start + ' + renames + ' rename(s) + ' + moves + ' dot move(s)</small></div>';
+    $("trap").textContent = moves ? "The road moved, but its card still says version " + c.card + ". A simple program reads only the card, so it misses " + (c.real - c.card) + (c.real - c.card === 1 ? " look." : " looks.") : "The card and the real road agree. Move dot C to see the problem.";
+  }
+  $("move").addEventListener("click", () => { moves++; renderDots(); });
+  $("rename").addEventListener("click", () => { renames++; renderDots(); });
+  $("again").addEventListener("click", () => { moves = 0; renames = 0; renderDots(); });
+  render(); renderWay(); renderDots();
+})();
+</script>
+</body>
+</html>

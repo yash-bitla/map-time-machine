@@ -2,7 +2,6 @@
 import { decompress } from './vendor/fzstd.js';
 
 export const DAY = 86400;
-const FIRST = 13879, LAST = 20788; // the days that the files cover, see stage1/mtm.py
 const STEPS = 65535;
 
 // All first bytes, then all second bytes, and so on, back to numbers.
@@ -242,22 +241,21 @@ export class Reader {
     const dv = new DataView(raw.buffer, raw.byteOffset), last = raw[0] === 1, first = Number(dv.getBigUint64(1, true)), n = dv.getUint16(9, true);
     let pos = 11;
     const read = (count, width) => { pos += count * width; return unplanes(raw, pos - count * width, count, width); };
-    const col = [0, 1, 2, 3].map(() => read(n, 2));
+    const col = [0, 1, 2, 3, 4, 5].map(() => read(n, 2));
     if (!last) return { last, first, col, len: read(n, 4) };
     const cells = read(n, 2), periods = read(n, 2), sum = a => a.reduce((x, y) => x + y, 0), c = sum(cells);
-    const sides = [0, 1, 2, 3].map(k => raw.subarray(pos + k * c, pos + (k + 1) * c));
-    pos += 4 * c;
+    const wide = raw[pos++], sides = [0, 1, 2, 3].map(() => read(c, wide)), top = 256 ** wide - 1;
     const step = read(sum(periods) - n, 2), size = read(cells.reduce((a, x, i) => a + x * periods[i], 0), 4);
     const len = new Float64Array(n), blocks = [];
     for (let i = 0, at = 0, d = 0, s = 0; i < n; i++) {
-      const C = cells[i], P = periods[i], days = [FIRST], own = new Float64Array(C * P); // own[period * C + cell]
+      const C = cells[i], P = periods[i], days = [col[4][i]], own = new Float64Array(C * P); // own[period * C + cell]
       for (let k = 1; k < P; k++) days.push(days[k - 1] + step[d++]);
       for (let j = 0; j < C; j++) for (let k = 0, v = 0; k < P; k++) { const z = size[s++]; v += z % 2 ? -(z + 1) / 2 : z / 2; own[k * C + j] = v; }
       len[i] = sum(own);
       blocks.push({ days, own, sides: sides.map(x => x.subarray(at, at + C)) });
       at += C;
     }
-    return { last, first, col, len, blocks };
+    return { last, first, col, len, blocks, top };
   }
 
   // The pieces that a view needs. Reads the index only.
@@ -270,26 +268,26 @@ export class Reader {
       await this.load(nodes, this.nodes, buf => this.node(decompress(buf)));
       const below = [];
       for (const { at, box: [u0, v0, u1, v1] } of nodes) {
-        const { last, first, col, len, blocks } = this.nodes.get(at);
+        const { last, first, col, len, blocks, top } = this.nodes.get(at);
         let pos = (last ? this.piecesAt : levelAt) + first;
         for (let i = 0; i < len.length; pos += len[i++]) {
-          if (!this.second && (col[4][i] > day || col[5][i] <= day)) continue;
+          if (col[4][i] > day || col[5][i] <= day) continue;
           const b = [ungrid(col[0][i], u0, u1), ungrid(col[1][i], v0, v1), ungrid(col[2][i], u0, u1), ungrid(col[3][i], v0, v1)];
           if (b[0] > x1 || b[2] < x0 || b[1] > y1 || b[3] < y0) continue;
           if (blocks) { // format 2: the period of the day, and in it only the cells that touch the view
             const { days, own, sides } = blocks[i], C = sides[0].length;
-            const sx = Math.max((b[2] - b[0]) / 255, 1e-12), sy = Math.max((b[3] - b[1]) / 255, 1e-12);
+            const sx = Math.max((b[2] - b[0]) / top, 1e-12), sy = Math.max((b[3] - b[1]) / top, 1e-12);
             let k = days.length - 1, p = pos;
             while (k > 0 && days[k] > day) k--;
             for (let j = 0; j < k * C; j++) p += own[j];
             for (let j = 0; j < C; p += own[k * C + j++]) {
               const c = [b[0] + sides[0][j] * sx, b[1] + sides[1][j] * sy, b[0] + sides[2][j] * sx, b[1] + sides[3][j] * sy];
               if (!own[k * C + j] || c[0] > x1 || c[2] < x0 || c[1] > y1 || c[3] < y0) continue;
-              want.push({ at: p, len: own[k * C + j], box: c, d0: days[k], d1: days[k + 1] ?? LAST });
+              want.push({ at: p, len: own[k * C + j], box: c, d0: days[k], d1: days[k + 1] ?? col[5][i] });
             }
             continue;
           }
-          (last ? want : below).push({ at: pos, len: len[i], box: b, d0: col[4]?.[i], d1: col[5]?.[i] });
+          (last ? want : below).push({ at: pos, len: len[i], box: b, d0: col[4][i], d1: col[5][i] });
         }
       }
       nodes = below;

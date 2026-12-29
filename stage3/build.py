@@ -5,7 +5,7 @@
 """Build one map file in format 2. The steps are those of stage2/build.py, the pieces are packed by pack.py.
 
 Usage: uv run stage3/build.py out.mtm data/la/states.parquet [more.parquet ...]
-       LAM=3e-6 BLOCK=100000 CELL=3000 FAN=8 WORKERS=8 PART=150000    (see main for the defaults)
+       LAM=6e-6 BLOCK=100000 CELL=3000 FAN=1 WORKERS=8 PART=150000    (see main for the defaults)
 """
 import importlib.util
 import os
@@ -32,7 +32,7 @@ import mtm
 import ours
 import pack
 
-one.SIZES = [float(v) for v in os.environ.get("SIZES", ".01").split(",")]  # degrees. Larger things get blocks of their own
+one.SIZES = [float(v) for v in os.environ.get("SIZES", ".02").split(",")]  # degrees. Larger things get blocks of their own
 
 
 INF = float("inf")
@@ -111,6 +111,8 @@ def pieces(name, cfg, region):
     dg = np.array([True] + [a != b for a, b in zip(geoms[1:], geoms)]) | new
     W["new"], W["more"] = (.31 * g + .09 * s + 3).astype("f4"), (np.where(dg, .12 * g, 0) + .02 * s + 7).astype("f4")
     table = pack.Table(W["way"], W["id"], W["t0"], W["t1"], tags, geoms)
+    if region is None:
+        return large(name, table)
     comp, blocks = zstandard.ZstdCompressor(level=19, write_checksum=False), []
     with open(name + ".bin", "wb") as f:
         for i, (x0, y0, x1, y1) in cut(np.arange(len(o)), cfg["block"], False, region):
@@ -127,7 +129,54 @@ def pieces(name, cfg, region):
                         size[k, c] = len(blob)
             # What lies outside of the block is also in the next block, so the boxes can stop at the border.
             clip = lambda b: (max(b[0], x0), max(b[1], y0), min(b[2], x1), min(b[3], y1))
-            blocks.append(dict(box=clip(ours.box(i)), cells=np.array([clip(ours.box(j)) for j in cells]), days=days[1:], len=size, at=at))
+            blocks.append(dict(box=clip(ours.box(i)), cells=np.array([clip(ours.box(j)) for j in cells]), days=days[1:], len=size, at=at, d0=mtm.FIRST, d1=mtm.LAST, wide=False))
+    return blocks
+
+
+def large(name, table):
+    """Long things: few, but edited often, and a view touches the box of many. So a block is one short time,
+    and each thing is a cell. Split by place, size or time, whichever gives the lowest cost for a random view."""
+    W, cfg, whole = ours.W, ours.W["cfg"], mtm.LAST - mtm.FIRST
+
+    def chance(x0, y0, x1, y1):
+        return np.minimum(1, sum((x1 - x0 + k * W["kx"]) * (y1 - y0 + k * W["ky"]) for k in (1, 3)) / 2 / W["area"])
+    each = chance(*(W[c] for c in one.BOX))
+
+    def cost(i, a, b):
+        th = W["thing"][i]
+        first = np.r_[True, th[1:] != th[:-1]]
+        size = np.where(first, W["new"][i] + 30, W["more"][i])
+        return ((b - a) / whole * (float((size * each[i]).sum()) + chance(*ours.box(i)) * (cfg["entry"] + 6.5 * first.sum()))
+                + cfg["lam"] * float(size.sum()) + cfg["root"])  # root: each view reads the entry of each block
+    comp, blocks, stack = zstandard.ZstdCompressor(level=19, write_checksum=False), [], [(np.arange(len(W["id"])), mtm.FIRST, mtm.LAST)]
+    with open(name + ".bin", "wb") as f:
+        while stack:
+            i, a, b = stack.pop()
+            best, two = cost(i, a, b), None
+            options = []
+            for v in (W["cx"][i], W["cy"][i], W["size"][i]) if len(i) > 1 else ():
+                left = v < np.median(v)
+                if left.any():
+                    options.append(((i[left], a, b), (i[~left], a, b)))
+            e = np.concatenate([W["t0"][i], W["t1"][i]]) / mtm.DAY
+            e = e[(e > a) & (e < b)]
+            for m in {int(v) for v in np.quantile(e, [.25, .5, .75])} | {(a + b) // 2} if len(e) else ():
+                if a < m < b:
+                    l, r = i[W["t0"][i] < m * mtm.DAY], i[W["t1"][i] > m * mtm.DAY]
+                    if len(l) and len(r):
+                        options.append(((l, a, m), (r, m, b)))
+            for l, r in options:
+                c = cost(*l) + cost(*r)
+                if c < best:
+                    best, two = c, (l, r)
+            if two:
+                stack += two[::-1]
+                continue
+            th, at = W["thing"][i], f.tell()
+            cells = np.split(i, np.flatnonzero(np.diff(th)) + 1)
+            blobs = [table.encode(j, a, b, comp) for j in cells]
+            f.write(b"".join(blobs))
+            blocks.append(dict(box=ours.box(i), cells=np.array([ours.box(j) for j in cells]), days=[], len=np.array([[len(x) for x in blobs]]), at=at, d0=a, d1=b, wide=True))
     return blocks
 
 
@@ -209,7 +258,7 @@ def periods(i, cells, cfg):
 
 def join(out, names, parts, fans):
     blocks = [b | dict(file=k) for k, part in enumerate(parts) for b in part]
-    p = dict(zip(("x0", "y0", "x1", "y1"), np.array([b["box"] for b in blocks]).T))
+    p = dict(zip(("x0", "y0", "x1", "y1", "d0", "d1"), np.array([(*b["box"], b["d0"], b["d1"]) for b in blocks]).T))
     ky = 1 / 111.32
     units = [fans[0] * fans[1] ** k for k in range(4)]
     o = index.order(p, units, ky / np.cos(np.radians(float(np.median(p["y0"])))), ky)
@@ -229,8 +278,8 @@ def join(out, names, parts, fans):
 
 def main(out, *files):
     env = lambda k, v: type(v)(os.environ.get(k, v))
-    cfg = dict(lam=env("LAM", 3e-6), block=env("BLOCK", 100000), cell=env("CELL", 3000), idx=env("IDX", 1.), frame=env("FRAME", 60), years=0, fixed=0)
-    fan = [env("FAN", 8), env("ROOT", 800)]
+    cfg = dict(lam=env("LAM", 6e-6), block=env("BLOCK", 100000), cell=env("CELL", 3000), idx=env("IDX", 4.), frame=env("FRAME", 60), entry=env("ENTRY", 300), root=env("ROOTCOST", 10), years=0, fixed=0)
+    fan = [env("FAN", 1), env("ROOT", 800)]
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, min(hard, 8192)), hard))
     began = time.time()

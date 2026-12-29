@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>race</title>
+<script type="importmap">{"imports": {
+  "pmtiles": "/race/node_modules/pmtiles/dist/esm/index.js", "fflate": "/race/node_modules/fflate/esm/browser.js",
+  "@mapbox/vector-tile": "/race/node_modules/@mapbox/vector-tile/index.js", "@mapbox/point-geometry": "/race/node_modules/@mapbox/point-geometry/index.js",
+  "pbf": "/race/node_modules/pbf/index.js", "apache-arrow": "/race/node_modules/apache-arrow/Arrow.dom.mjs", "tslib": "/race/node_modules/tslib/tslib.es6.mjs", "flatbuffers": "/race/node_modules/flatbuffers/mjs/flatbuffers.js"}}</script>
+<script type="module">
+const send = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body ?? null) }).then(r => r.json());
+try {
+  const { ours, tiles, duck } = await import('./readers.js');
+  // Chrome lets requests for the same file wait for each other, because of its cache. no-store avoids that.
+  // Ours and the tiles use the same function, so both gain.
+  const httpRange = url => async (a, b) => {
+    const res = await fetch(url, { cache: 'no-store', headers: { Range: `bytes=${a}-${b - 1}` } });
+    if (res.status !== 206) throw new Error('status ' + res.status);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  const plan = await send('/plan');
+  const table = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? n >>> 1 ^ 0xedb88320 : n >>> 1; return n; });
+  const crc = (bytes, c = 0) => { c = ~c; for (const b of bytes) c = c >>> 8 ^ table[(c ^ b) & 255]; return ~c >>> 0; };
+  const enc = new TextEncoder();
+  const sum = r => crc(r.geomBytes, crc(r.tagBytes ?? enc.encode(r.text), crc(enc.encode(`${r.way ? 'way' : 'node'} ${r.id} `))));
+  let duckdb, module;
+  if (plan.names.some(n => n.startsWith('duck'))) {
+    duckdb = await import('/race/node_modules/@duckdb/duckdb-wasm/dist/duckdb-browser.mjs');
+  }
+  // A new database for each view, because the cache must be empty. This time does not count.
+  const newDuck = async () => {
+    const base = location.origin + '/race/node_modules/@duckdb/duckdb-wasm/dist/';
+    const worker = new Worker(base + 'duckdb-browser-eh.worker.js'), db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+    await db.instantiate(base + 'duckdb-eh.wasm');
+    await db.open(plan.open);
+    const con = await db.connect();
+    await con.query('LOAD parquet');
+    await con.query('SELECT count(*) FROM range(10)');
+    return { db, con, end: async () => { await con.close(); await db.terminate(); worker.terminate(); } };
+  };
+  for (const [i, v] of plan.views.entries()) {
+    const names = plan.names.map((_, k) => plan.names[(k + i) % plan.names.length]); // nobody is always first
+    for (const name of names) {
+      const list = plan.lists[v.city + ' ' + name], at = list?.at;
+      const d = name.startsWith('duck') ? await newDuck() : null;
+      for (const f of d ? list.files : []) await d.db.registerFileURL(f.file, location.origin + at + f.file, duckdb.DuckDBDataProtocol.HTTP, false);
+      await send('/begin');
+      const t0 = performance.now();
+      const { rows } = d ? await duck(d.con, f => f, list, v)
+        : name === 'ours' ? await ours(httpRange(`/data/${v.city}/test.mtm`), v)
+        : await tiles(f => httpRange(at + f), list, v);
+      const ms = performance.now() - t0;
+      const answer = rows[0]?.geomBytes ? rows.map(sum) : rows.map(r => r.id);
+      await send('/end', { name, view: v.key, ms, n: rows.length, answer });
+      await d?.end();
+    }
+  }
+  await send('/done', {});
+} catch (e) { await send('/done', { error: String(e.stack ?? e) }); }
+</script>

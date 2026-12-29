@@ -21,9 +21,20 @@ The settings of each rival (zoom, number of periods, row group size) are chosen 
 
 If we lose a point, the README says so.
 
+## Chosen settings
+
+Chosen on the tuning views on 2026-12-29, before the test views ran (`chosen.json`):
+
+- `one`: zoom 16 in both cities (fewest bytes and least time).
+- `periods`: zoom 15 with many periods (budget 8, see `rivals.py`) (fewest bytes and least time that we tried, inside the storage limit).
+- DuckDB: 512 rows in a row group for Mumbai, 1,024 for Los Angeles. There, 2,048 was 3% faster but needed 21% more bytes.
+
+All readers in the race ask Chrome not to use its cache (`no-store`). Without it, Chrome lets requests for the same file wait for each other. This change makes ours and the tiles faster. It came after the first tuning run.
+
 ## Help for the rivals
 
 - Tiles have only one zoom level and no margin around each tile, which makes them smaller than usual.
+- Tiles are clipped to the city, so the files do not hold far parts of long borders and sea routes. (Added before any result, because tippecanoe was too slow without it.)
 - The list of periods costs a rival no bytes.
 - DuckDB starts before the clock starts.
 

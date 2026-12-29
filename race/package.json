@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Rivals for the race: PMTiles and DuckDB-WASM. The map page does not need them.",
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0",
+    "@mapbox/vector-tile": "^3.0.0",
+    "pbf": "^5.2.1",
+    "pmtiles": "^4.5.0"
+  }
+}

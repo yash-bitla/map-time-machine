@@ -1,9 +1,9 @@
-// node --test web/reader.test.mjs    (needs data/<city>/test.mtm and truth.json)
+// node --test web/reader.test.mjs    (needs data/<city>/test.mtm, f2.mtm, truth.json and truth2.json)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openSync, readSync, readFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
-import { Reader, merge } from './reader.js';
+import { Reader, merge, limit } from './reader.js';
 
 export function fileRange(path) {
   const fd = openSync(path);
@@ -11,12 +11,14 @@ export function fileRange(path) {
 }
 const sum = r => crc32(r.geomBytes, crc32(r.tagBytes, crc32(`${r.way ? 'way' : 'node'} ${r.id} `)));
 
-for (const city of ['mumbai', 'la']) for (const gap of [0, 4096]) {
-  test(`${city}: every view equals the source table (gap ${gap})`, async () => {
-    const views = JSON.parse(readFileSync(new URL(`../data/${city}/truth.json`, import.meta.url)));
-    const fetchRange = fileRange(new URL(`../data/${city}/test.mtm`, import.meta.url));
+const WAYS = [['test.mtm', { gap: 0 }], ['test.mtm', { gap: 4096 }], ['f2.mtm', {}], ['f2.mtm', { first: 4096, gap: 512, most: 6, hole: 8192 }]];
+for (const city of ['mumbai', 'la']) for (const [file, how] of WAYS) {
+  test(`${city} ${file}: every view equals the source table ${JSON.stringify(how)}`, async () => {
+    // 150 views of the first benchmark and 120 of the second race
+    const views = ['truth.json', 'truth2.json'].flatMap(f => JSON.parse(readFileSync(new URL(`../data/${city}/${f}`, import.meta.url))));
+    const fetchRange = fileRange(new URL(`../data/${city}/${file}`, import.meta.url));
     // One reader for all views on purpose: this also tests the cache and its limit.
-    const reader = new Reader(fetchRange, { gap, keep: 300 });
+    const reader = new Reader(fetchRange, { ...how, keep: 300 });
     let things = 0;
     for (const v of views) {
       const { rows } = await reader.view(v.box, v.t / 1e6);
@@ -24,7 +26,7 @@ for (const city of ['mumbai', 'la']) for (const gap of [0, 4096]) {
       assert.ok(rows.every(r => typeof r.tags === 'object'));
       things += rows.length;
     }
-    assert.equal(views.length, 150);
+    assert.equal(views.length, 270);
     assert.ok(things > 10000 && reader.pieces.size <= 300);
   });
 }
@@ -35,9 +37,19 @@ test('merge joins near ranges only', () => {
   assert.equal(merge([r(0, 10), r(10, 10)], 0).length, 1);
 });
 
-test('a second look at the same view downloads nothing', async () => {
+test('limit closes the smallest holes first and never a large one', () => {
+  const r = at => ({ at, len: 10 });
+  const ranges = [r(0), r(15), r(40), r(1000)]; // holes: 5, 15, 950
+  const cut = (most, hole) => limit(ranges, 0, most, hole).map(m => m.slice(0, 2));
+  assert.deepEqual(cut(4, 100).length, 4);
+  assert.deepEqual(cut(3, 100), [[0, 25], [40, 50], [1000, 1010]]);
+  assert.deepEqual(cut(1, 100), [[0, 50], [1000, 1010]]);
+  assert.equal(cut(1, 1).length, 4);
+});
+
+for (const file of ['test.mtm', 'f2.mtm']) test(`${file}: a second look at the same view downloads nothing`, async () => {
   const v = JSON.parse(readFileSync(new URL('../data/mumbai/views.json', import.meta.url)))[0];
-  const reader = new Reader(fileRange(new URL('../data/mumbai/test.mtm', import.meta.url)));
+  const reader = new Reader(fileRange(new URL(`../data/mumbai/${file}`, import.meta.url)));
   await reader.view(v.box, v.t / 1e6);
   const before = reader.total.bytes;
   await reader.view(v.box, v.t / 1e6);

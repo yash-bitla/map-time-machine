@@ -226,7 +226,7 @@ export class Reader {
   open() {
     this.ready ??= (async () => {
       // In format 1 the root node has at most 16 entries, so the first 512 bytes hold the header and the root.
-      const buf = this.list ?? await this.fetchRange(0, this.first), dv = new DataView(buf.buffer, buf.byteOffset);
+      let buf = this.list ?? await this.fetchRange(0, this.first), dv = new DataView(buf.buffer, buf.byteOffset);
       if (!this.list) { this.log.push([buf.length]); this.total.bytes += buf.length; this.total.requests++; }
       const magic = String.fromCharCode(...buf.subarray(0, 4));
       let head = { MTM1: 80, MTM2: 104, MTM3: 80 }[magic]; // room for 5 or 8 index levels
@@ -235,7 +235,13 @@ export class Reader {
       this.box = [8, 16, 24, 32].map(p => dv.getFloat64(p, true));
       this.levels = Array.from({ length: (head - 40) / 8 }, (_, i) => Number(dv.getBigUint64(40 + i * 8, true))).filter(Boolean);
       if (this.second) { // the last number is the size of the word list, which is between the header and the root
-        const size = Number(dv.getBigUint64(72, true));
+        const size = Number(dv.getBigUint64(72, true)), all = head + size + dv.getUint32(4, true);
+        if (all > buf.length) { // the first request was too small for the word list and the root
+          const rest = await this.fetchRange(buf.length, all), both = new Uint8Array(all);
+          both.set(buf); both.set(rest, buf.length);
+          this.log.push([rest.length]); this.total.bytes += rest.length; this.total.requests++;
+          buf = both; dv = new DataView(buf.buffer);
+        }
         this.levels = [40, 48, 56, 64].map(p => Number(dv.getBigUint64(p, true))).filter(Boolean);
         this.words = new TextDecoder().decode(decompress(buf.subarray(80, 80 + size))).split('\x00');
         head += size;

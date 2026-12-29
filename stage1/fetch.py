@@ -37,14 +37,22 @@ MIN_GAP = 4.5  # seconds between requests, because the API allows 15 a minute
 _lock, _next = threading.Lock(), [0.0]
 
 
+def api_key():
+    file = ROOT / ".env"
+    for line in file.read_text().splitlines() if file.exists() else []:
+        name, _, value = line.partition("=")
+        if name.strip() == "OHSOME_API_KEY" and value.strip(" \"'") not in ("", "your-key"):
+            return value.strip(" \"'")
+    raise SystemExit(f"No API key. Get a free one at https://account.heigit.org/signup and write this line in {file}:\nOHSOME_API_KEY=your-key")
+
+
 def post(path, body):
     with _lock:
         wait = max(0.0, _next[0] - time.time())
         _next[0] = time.time() + wait + MIN_GAP
     time.sleep(wait)
-    key = (ROOT / ".env").read_text().split("=", 1)[1].strip()
     req = urllib.request.Request(API + path, json.dumps(body).encode(), {
-        "Authorization": key, "Content-Type": "application/json",
+        "Authorization": api_key(), "Content-Type": "application/json",
         "User-Agent": "map-history-research/0.1"})
     with urllib.request.urlopen(req, timeout=260) as r:
         return r.read()
@@ -83,7 +91,7 @@ def fetch(name, box, endpoint, when, out_dir):
             return n
         except urllib.error.HTTPError as e:
             error = f"HTTP {e.code} {e.read(200)!r}"
-            if e.code == 403:
+            if e.code in (401, 403):
                 raise SystemExit(f"{name}: daily limit or key problem: {error}")
             if e.code == 504:
                 break
@@ -99,6 +107,7 @@ def fetch(name, box, endpoint, when, out_dir):
 
 
 def main(city):
+    api_key()  # stop here if there is none
     box, nx, ny = CITIES[city]
     out = ROOT / "data" / city / "cells"
     out.mkdir(parents=True, exist_ok=True)
@@ -111,7 +120,11 @@ def main(city):
                          "contributions", {"start": START, "end": END}, out))
     t = time.time()
     with cf.ThreadPoolExecutor(WORKERS) as ex:
-        total = sum(ex.map(lambda a: fetch(*a), jobs))
+        try:
+            total = sum(ex.map(lambda a: fetch(*a), jobs))
+        except SystemExit:
+            ex.shutdown(wait=False, cancel_futures=True)
+            raise
     print(f"{city}: done, {total} rows (with repeats at box edges), {time.time()-t:.0f} s")
 
 

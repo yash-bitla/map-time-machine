@@ -23,12 +23,10 @@ import pyarrow.parquet as pq
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 API = "https://api.heigit.org/ohsome-api/v2"
 FILTER = "type:node or type:way"
-START, END = "2007-10-08T00:00:00Z", "2026-12-01T00:00:00Z"
+_config = json.loads((ROOT / "web" / "cities.json").read_text())
+START, END = "2007-10-08T00:00:00Z", _config["end"] + "T00:00:00Z"
 # city: (xmin, ymin, xmax, ymax), columns, rows
-CITIES = {
-    "mumbai": ((72.77, 18.89, 72.99, 19.27), 4, 7),
-    "la": ((-118.67, 33.70, -118.15, 34.34), 8, 10),
-}
+CITIES = {name: (tuple(c["box"]), *c["grid"]) for name, c in _config["cities"].items()}
 KEEP = ["osm_type", "osm_id", "edit_timestamp", "valid_to_timestamp", "version",
         "minor_version", "contribution_type", "tags", "geom_type", "bbox", "geom"]
 WORKERS = 4

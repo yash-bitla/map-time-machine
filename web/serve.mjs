@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const rtt = Number(process.env.RTT || 0), mbps = Number(process.env.MBPS || 0), port = Number(process.env.PORT || 8137);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript' };
+const types = { '.json': 'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let free = 0; // when the shared line is free again
 
@@ -17,7 +17,7 @@ http.createServer(async (req, res) => {
   let file;
   try {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const city = url.match(/^\/data\/(mumbai|la)\.mtm$/);
+    const city = url.match(/^\/data\/([a-z0-9_-]+)\.mtm$/);
     const target = city ? path.join(here, '../data', city[1], 'f2.mtm') : path.join(here, url === '/' ? 'index.html' : url);
     if (!city && !target.startsWith(here + path.sep)) throw new Error('outside');
     file = await open(target);

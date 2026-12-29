@@ -2,23 +2,18 @@ import { Reader, httpRange, DAY } from './reader.js';
 import { seaOf } from './sea.js';
 import { HINT } from './hint.js';
 
-const FIRST = 13879, LAST = 20787; // 2008-01-01 to 2026-11-30, days since 1970
-// limits: the part of the map that the file holds, a little smaller than the box in stage1/fetch.py.
-// first: bytes of the first request. It must hold the start of the file, which is longer for Los Angeles.
-const CITIES = {
-  mumbai: { name: 'Mumbai', size: '240 MB', first: 4096, limits: [72.78, 18.90, 72.98, 19.26], places: {
-    'Colaba': [72.8300, 18.9200], 'Bandra Kurla Complex': [72.8650, 19.0650], 'Dharavi': [72.8540, 19.0410],
-    'Powai': [72.9060, 19.1230], 'Fort': [72.8350, 18.9360], 'Juhu': [72.8280, 19.1000], 'Vashi side (creek)': [72.9650, 19.0600] } },
-  la: { name: 'Los Angeles', size: '1,525 MB', first: 8192, limits: [-118.66, 33.71, -118.16, 34.33], places: {
-    'Downtown': [-118.2500, 34.0500], 'Hollywood': [-118.3390, 34.1016], 'University Park (USC)': [-118.2851, 34.0224],
-    'Santa Monica': [-118.4950, 34.0150], 'Venice': [-118.4690, 33.9900], 'LAX airport': [-118.4085, 33.9425], 'Long Beach': [-118.1900, 33.7700] } },
-};
+const { start, end, host, cities: CITIES } = await (await fetch('cities.json')).json();
+const FIRST = Date.parse(start) / 1000 / DAY, LAST = Date.parse(end) / 1000 / DAY - 1; // days since 1970
+// The page keeps a small distance from the edge of the data.
+for (const c of Object.values(CITIES)) c.limits = c.box.map((v, i) => v + (i < 2 ? .01 : -.01));
+const DATA = location.hostname === 'localhost' ? 'data/' : host; // serve.mjs or the storage of the public page
 const MIN_KM = .3, MAX_KM = 5, KY = 1 / 111.32;
 const $ = id => document.getElementById(id);
-const state = { city: 'mumbai', x: 72.83, y: 18.92, km: 2, day: 16071, fresh: false, both: false };
+const FIRST_CITY = Object.keys(CITIES)[0];
+const state = { city: FIRST_CITY, x: 0, y: 0, km: 2, day: 16071, fresh: false, both: false };
 const city = () => CITIES[state.city];
 // One reader for each city, made at the first visit. Gap, most and hole are the settings of the second race.
-const reader = () => city().reader ??= new Reader(httpRange(`data/${state.city}.mtm`), { first: city().first, gap: 512, most: 6, hole: 8192 });
+const reader = () => city().reader ??= new Reader(httpRange(`${DATA}${state.city}.mtm`), { first: 8192, gap: 512, most: 6, hole: 8192 });
 const kx = () => KY / Math.cos(state.y * Math.PI / 180);
 const say = day => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const size = b => (b < 1e6 ? `${(b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`);
@@ -127,7 +122,7 @@ function update() {
   return running ??= (async () => {
     while (dirty) {
       dirty = false;
-      const file = reader(), hint = HINT[state.city], total = city().size, box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
+      const file = reader(), hint = HINT[state.city], box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
       try {
         const now = await file.view(box, day * DAY);
         const past = state.fresh ? await file.view(box, (day - 365) * DAY) : null;
@@ -140,7 +135,7 @@ function update() {
       paint();
       $('count').textContent = `${shown.rows.length.toLocaleString('en')} things in this view`;
       $('last').textContent = b ? `Last load: ${size(b)}, ${n} requests, ${Math.round(performance.now() - began)} ms` : 'Last load: 0 KB, all from memory';
-      $('sum').textContent = `Total: ${size(file.total.bytes)} of a ${total} file`;
+      $('sum').textContent = `Total: ${size(file.total.bytes)}${file.fetchRange.size ? ` of a ${Math.round(file.fetchRange.size / 1e6).toLocaleString('en')} MB file` : ''}`;
     }
     running = null;
   })();
@@ -257,10 +252,11 @@ function pick(e) {
 // ---------- start ----------
 const link = location.hash.slice(1).split(','), when = Date.parse(link[3]) / 1000 / DAY;
 if (link.length === 4 && [link[0], link[1], link[2], when].every(v => Number.isFinite(+v))) {
-  choose(+link[0] < 0 ? 'la' : 'mumbai'); // the longitude tells the city
+  const far = ({ limits: [x0, y0, x1, y1] }) => Math.hypot(+link[0] - (x0 + x1) / 2, +link[1] - (y0 + y1) / 2);
+  choose(Object.keys(CITIES).reduce((a, b) => (far(CITIES[b]) < far(CITIES[a]) ? b : a))); // the nearest city
   state.day = clamp(Math.floor(when), FIRST, LAST); state.km = clamp(+link[2], MIN_KM, MAX_KM);
   move(+link[0], +link[1]);
-} else { choose('mumbai'); update(); }
+} else { choose(FIRST_CITY); move(...Object.values(city().places)[0]); }
 let area = ''; // the observer also fires once at the start, when nothing changed
 new ResizeObserver(() => { const now = `${$('maps').clientWidth}x${$('maps').clientHeight}`; if (area && area !== now) update(); area = now; }).observe($('maps'));
 matchMedia('(prefers-color-scheme: dark)').onchange = () => shown && paint();

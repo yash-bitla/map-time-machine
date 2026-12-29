@@ -340,10 +340,12 @@ export class Reader {
 }
 
 export function httpRange(url) {
-  return async (a, b) => {
+  const range = async (a, b) => {
     // Without no-store, Chrome lets requests for the same file wait for each other. The reader has its own cache.
     const res = await fetch(url, { cache: 'no-store', headers: { Range: `bytes=${a}-${b - 1}` } });
     if (res.status !== 206) throw new Error(`the server must support byte ranges (status ${res.status})`);
+    range.size = +res.headers.get('Content-Range')?.split('/')[1] || 0; // 0: another host does not show this header
     return new Uint8Array(await res.arrayBuffer());
   };
+  return range;
 }

@@ -1,11 +1,14 @@
 // Writes web/hint.js: the newest coast of each city, simplified to about 50 m. The page needs it only for a view with no coastline.
 // Usage: node web/sea_hint.mjs     (needs data/<city>/f2.mtm)
-import { openSync, readSync, writeFileSync } from 'node:fs';
+import { existsSync, openSync, readSync, readFileSync, writeFileSync } from 'node:fs';
 import { Reader, DAY } from './reader.js';
 import { seaOf } from './sea.js';
+import { HINT } from './hint.js';
 
-const BOX = { mumbai: [72.74, 18.86, 73.01, 19.30], la: [-118.67, 33.67, -118.12, 34.38] }; // about half a view of 5 km more than the page. Outside, the downloaded coast has gaps
-const NEWEST = 20787, STEP = .0005;
+const { end, cities } = JSON.parse(readFileSync(new URL('cities.json', import.meta.url)));
+// "sea" in cities.json: about half a view of 5 km more than the page, but the coast must have no gap in it. A city with no sea has no such line.
+const BOX = Object.fromEntries(Object.entries(cities).filter(([, c]) => c.sea).map(([id, c]) => [id, c.sea]));
+const NEWEST = Date.parse(end) / 1000 / DAY - 1, STEP = .0005;
 function simple(p) { // Douglas-Peucker
   const keep = new Set([0, p.length - 2]), todo = [[0, p.length - 2]];
   while (todo.length) {
@@ -20,6 +23,7 @@ function simple(p) { // Douglas-Peucker
 }
 const out = {};
 for (const [city, box] of Object.entries(BOX)) {
+  if (!existsSync(new URL(`../data/${city}/f2.mtm`, import.meta.url))) { if (HINT[city]) out[city] = HINT[city]; console.log(city, 'no map file, not changed'); continue; }
   const fd = openSync(new URL(`../data/${city}/f2.mtm`, import.meta.url));
   const reader = new Reader(async (a, b) => { const u = new Uint8Array(b - a); return u.subarray(0, readSync(fd, u, 0, b - a, a)); }, { keep: 300 });
   const coast = async day => { // in small squares, because a whole city does not fit in memory

@@ -142,6 +142,14 @@ WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/mumbai/f2.mtm data/mumba
 node web/serve.mjs                  # then open http://localhost:8137
 ```
 
+For Los Angeles in the city menu, build its file too. The download took about 34 minutes and the build about 4 minutes:
+
+```bash
+uv run stage1/fetch.py la
+uv run stage1/clean.py la
+WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000 uv run stage3/build.py data/la/f2.mtm data/la/states.parquet
+```
+
 To simulate the 4G network: `RTT=60 MBPS=20 node web/serve.mjs`
 
 <details>
@@ -239,7 +247,8 @@ uv run stage1/test_mtm.py
 
 ## Known gaps
 
-- The page shows Mumbai only.
+- The page shows two cities only: Mumbai and Los Angeles.
+- The sea has no color, only a coastline.
 - Things made of several parts (relations) are missing. This includes some lakes and large rivers.
 - The sea has the same color as the land.
 - "Mapped in the last year" can mislead. If someone cut an old road in two, one part looks new.

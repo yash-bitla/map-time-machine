@@ -43,3 +43,18 @@ Chosen on the 60 tuning views (`race/chosen.json`):
 On the tuning views our bytes are about 0.9 to 1.0 of the period tiles, so I expect to **fail** the limit of 2/3 and to pass the time limit. The limit does not change.
 
 New test views: `stage1/views.py <city> 303 0 views2.json`.
+
+## Result of the second race, 2026-12-29: not won
+
+| Rival | New bytes / rival bytes (limit 0.67) | New time against the rival |
+|---|---|---|
+| PMTiles `one` | 0.28, pass | 212 against 489 ms, pass |
+| PMTiles `periods` | 1.11, **fail** | 212 against 226 ms, pass |
+| DuckDB-WASM | 0.04, pass | 212 against 2,998 ms, pass |
+
+- Against `periods` the new format is faster in 33 of 48 views, and smaller in 104 of 240 (95% range of the median ratio: 1.01 to 1.21).
+- The time point depends on the list. Without it (`cold`) the new format needs 284 ms and loses to `periods`.
+- All 240 answers are exact, bit for bit. The tiles round coordinates and miss 2 invisible things of 410,456.
+- Against format 1: 0.57 of the bytes, 212 against 731 ms.
+
+The script is `race/verdict2.py`.

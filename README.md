@@ -10,7 +10,7 @@ Choose a place and a date, and see [OpenStreetMap](https://www.openstreetmap.org
 
 ## Results
 
-**Short version:** this format beats GeoParquet and DuckDB-WASM, but ordinary map tiles with one file for each period beat this format. See [the race](#the-race-a-simpler-rival-wins).
+**Short version:** this format beats GeoParquet and DuckDB-WASM. Against ordinary map tiles with one file for each period it is a little faster and exact, but it needs about 11% more bytes, so it did not win by my own rule. See [the race](#the-race-against-ordinary-map-tiles-and-duckdb). The GeoParquet, scale and load time sections below are about format 1.
 
 I first compared the file format with GeoParquet, a common file format for map data. The test asks for the same 240 places and dates in Mumbai and Los Angeles. An empty cache is assumed, and every byte counts: header, index and data.
 
@@ -30,25 +30,28 @@ The costs and limits of this result:
 - **The gain is smaller in busy places on late dates.** In the weakest group, busy parts of Los Angeles on late dates, the median is 57%.
 - **The GeoParquet numbers come from an ideal reader.** It counts the bytes of the pages it needs in real files. No GeoParquet client ran, and I did not measure GeoParquet load time.
 
-### The race: a simpler rival wins
+### The race: against ordinary map tiles and DuckDB
 
-GeoParquet is not the only choice. So I also raced this format against two ready-made ways to do the same job in a browser. I wrote the rule before I built a rival ([`race/RULE.md`](race/RULE.md)), and I chose the settings of each rival on separate tuning views.
+GeoParquet is not the only choice. So I also raced this format against two ready-made ways to do the same job in a browser. I wrote the rule before I built a rival, and I chose all settings on separate tuning views.
 
-| Median per view | Download, Mumbai | Download, Los Angeles | Load time in Chrome |
-|---|---:|---:|---:|
-| **PMTiles, one file for each period** | **49 KB** | **90 KB** | **231 ms** |
-| PMTiles, all history in one file | 204 KB | 453 KB | 459 ms |
-| This format | 80 KB | 189 KB | 649 ms |
-| DuckDB-WASM on GeoParquet | 1,265 KB | 3,272 KB | 2,974 ms |
+**Format 1 lost.** Ordinary map tiles in [PMTiles](https://docs.protomaps.com/pmtiles/), with one file for each period, needed about half its bytes and a third of its time ([rule and result](race/RULE.md)). So I built format 2 and raced again on 240 new test views ([rule and result](stage3/RULE.md)):
 
-**This format did not win.** Against PMTiles with all history in one file, it needs fewer bytes but more time. Against DuckDB-WASM, it is better in both. The best way is a set of ordinary map tiles for each period, where a thing is copied into each period in which it is true.
+| Median per view | Download, Mumbai | Download, Los Angeles | Load time in Chrome | Coordinates |
+|---|---:|---:|---:|---|
+| **Format 2** | 57 KB | 121 KB | **212 ms** | exact |
+| **PMTiles, one file for each period** | **47 KB** | **84 KB** | 226 ms | rounded to about 0.6 m |
+| PMTiles, all history in one file | 245 KB | 415 KB | 489 ms | rounded to about 0.6 m |
+| Format 1 | 97 KB | 185 KB | 731 ms | exact |
+| DuckDB-WASM on GeoParquet | 1,897 KB | 5,449 KB | 2,998 ms | exact |
 
-- **It is not only because tiles round coordinates.** With coordinates on the same grid (about 0.6 m), this format still needs 1.45 times the bytes of the period tiles.
-- **Fewer requests.** The period tiles need 5 requests per view, and this format needs 36.
-- **Storage.** The period tiles use 249 MB (Mumbai) and 2,125 MB (Los Angeles). This format uses 228 and 1,812 MB. With fewer periods, the tiles need 82 and 663 MB and only slightly more bytes per view (on the tuning views).
-- **The tiles are correct.** 2 of 459,393 things are missing, and neither is visible: one area is less than half a meter wide, and one line has no length.
+**By my rule, format 2 did not win either.** The rule asks for at most 2/3 of the bytes of each rival, and against the period tiles it needs 1.11 times the bytes (median ratio). It is a little faster than them, in 33 of 48 views, and it gives back each shape bit for bit.
 
-The PMTiles and format downloads use all 240 test views. DuckDB and all load times use 48 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). The time to load the DuckDB program (34 MB before compression) does not count. The download of this format includes joined gaps.
+- **What made format 2 smaller:** OSM coordinates are whole numbers, so each point is stored as a small step from the point before. Each place has fixed cells and its own list of periods, so the index does not repeat boxes. It needs 0.57 of the bytes of format 1.
+- **The time depends on one condition.** Each page has a short list from the start: the periods for the tiles, and the top of the index for format 2. The bytes of both lists count. Without its list, format 2 needs 284 ms and is slower than the period tiles.
+- **Exact coordinates cost bytes.** In a sample of Los Angeles, the shapes need about 30 bytes for each thing and hardly compress.
+- **Storage.** Format 2 uses 240 MB (Mumbai) and 1,525 MB (Los Angeles). The period tiles use 249 and 2,125 MB.
+
+Downloads use all 240 test views. DuckDB and all load times use 48 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). The time to load the DuckDB program (34 MB before compression) does not count.
 
 ### Scale
 
@@ -210,6 +213,15 @@ uv run race/check.py mumbai data/mumbai/race/bytes.json
 # the same for la, with duck 1024 2.8 (about 30 minutes)
 node race/run.mjs test data/race.json ours one periods duck
 python3 race/verdict.py
+
+# second race, format 2
+WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/mumbai/f2.mtm data/mumbai/states.parquet
+WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000 uv run stage3/build.py data/la/f2.mtm data/la/states.parquet
+uv run stage1/views.py mumbai 303 0 views2.json    # the same for la
+uv run web/truth.py 2
+VIEWS=2 node race/bytes.mjs test mumbai data/mumbai/race/bytes2.json new cold periods one ours    # the same for la
+VIEWS=2 node race/run.mjs test data/race2.json new cold periods one ours duck
+python3 race/verdict2.py
 ```
 
 </details>

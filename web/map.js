@@ -397,13 +397,18 @@ function pick(e) {
 }
 
 // ---------- start ----------
-const link = location.hash.slice(1).split(','), when = Date.parse(link[3]) / 1000 / DAY;
-if (link.length === 4 && [link[0], link[1], link[2], when].every(v => Number.isFinite(+v))) {
+function follow() { // the address says the place, the size of the view and the date
+  const link = location.hash.slice(1).split(','), when = Date.parse(link[3]) / 1000 / DAY;
+  if (link.length !== 4 || ![link[0], link[1], link[2], when].every(v => Number.isFinite(+v))) return false;
   const far = ({ limits: [x0, y0, x1, y1] }) => Math.hypot(+link[0] - (x0 + x1) / 2, +link[1] - (y0 + y1) / 2);
+  stop(); $('thing').hidden = true;
   choose(Object.keys(CITIES).reduce((a, b) => (far(CITIES[b]) < far(CITIES[a]) ? b : a))); // the nearest city
   state.day = clamp(Math.floor(when), FIRST, LAST); state.km = clamp(+link[2], MIN_KM, MAX_KM);
   move(+link[0], +link[1]);
-} else {
+  return true;
+}
+addEventListener('hashchange', follow); // a new link in a page that is already open
+if (!follow()) {
   // "open" in cities.json is the first view: a city, a place and a date.
   choose(CITIES[OPEN?.city] ? OPEN.city : FIRST_CITY);
   if (OPEN) state.day = clamp(Date.parse(OPEN.date) / 1000 / DAY, FIRST, LAST);

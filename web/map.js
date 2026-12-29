@@ -1,14 +1,22 @@
 import { Reader, httpRange, DAY } from './reader.js';
 
 const FIRST = 13879, LAST = 20787; // 2008-01-01 to 2026-11-30, days since 1970
-const PLACES = {
-  'Colaba': [72.8300, 18.9200], 'Bandra Kurla Complex': [72.8650, 19.0650], 'Dharavi': [72.8540, 19.0410],
-  'Powai': [72.9060, 19.1230], 'Fort': [72.8350, 18.9360], 'Juhu': [72.8280, 19.1000], 'Vashi side (creek)': [72.9650, 19.0600],
+// limits: the part of the map that the file holds, a little smaller than the box in stage1/fetch.py.
+// first: bytes of the first request. It must hold the start of the file, which is longer for Los Angeles.
+const CITIES = {
+  mumbai: { name: 'Mumbai', size: '240 MB', first: 4096, limits: [72.78, 18.90, 72.98, 19.26], places: {
+    'Colaba': [72.8300, 18.9200], 'Bandra Kurla Complex': [72.8650, 19.0650], 'Dharavi': [72.8540, 19.0410],
+    'Powai': [72.9060, 19.1230], 'Fort': [72.8350, 18.9360], 'Juhu': [72.8280, 19.1000], 'Vashi side (creek)': [72.9650, 19.0600] } },
+  la: { name: 'Los Angeles', size: '1,525 MB', first: 8192, limits: [-118.66, 33.71, -118.16, 34.33], places: {
+    'Downtown': [-118.2500, 34.0500], 'Hollywood': [-118.3390, 34.1016], 'University Park (USC)': [-118.2851, 34.0224],
+    'Santa Monica': [-118.4950, 34.0150], 'Venice': [-118.4690, 33.9900], 'LAX airport': [-118.4085, 33.9425], 'Long Beach': [-118.1900, 33.7700] } },
 };
 const MIN_KM = .3, MAX_KM = 5, KY = 1 / 111.32;
 const $ = id => document.getElementById(id);
-const state = { x: 72.83, y: 18.92, km: 2, day: 16071, fresh: false, both: false };
-const reader = new Reader(httpRange('data/mumbai.mtm'), { first: 4096, gap: 512, most: 6, hole: 8192 }); // the settings of the second race
+const state = { city: 'mumbai', x: 72.83, y: 18.92, km: 2, day: 16071, fresh: false, both: false };
+const city = () => CITIES[state.city];
+// One reader for each city, made at the first visit. Gap, most and hole are the settings of the second race.
+const reader = () => city().reader ??= new Reader(httpRange(`data/${state.city}.mtm`), { first: city().first, gap: 512, most: 6, hole: 8192 });
 const kx = () => KY / Math.cos(state.y * Math.PI / 180);
 const say = day => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const size = b => (b < 1e6 ? `${(b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`);
@@ -104,26 +112,26 @@ function saveAddress() {
 function update() {
   $('date').textContent = say(state.day); $('day').value = state.day;
   // Within 100 m of a place, the menu names it. After a drag it does not, so the same place can be chosen again.
-  $('place').value = Object.keys(PLACES).find(n => Math.hypot((PLACES[n][0] - state.x) / kx(), (PLACES[n][1] - state.y) / KY) < .1) ?? '';
+  $('place').value = Object.entries(city().places).find(([, [x, y]]) => Math.hypot((x - state.x) / kx(), (y - state.y) / KY) < .1)?.[0] ?? '';
   clearTimeout(addressTimer); addressTimer = setTimeout(saveAddress, 400); // Safari allows few changes
   if (shown) paint(); // move the old picture at once, then load
   dirty = true;
   return running ??= (async () => {
     while (dirty) {
       dirty = false;
-      const box = viewBox(), day = state.day, { bytes, requests } = reader.total, began = performance.now();
+      const file = reader(), total = city().size, box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
       try {
-        const now = await reader.view(box, day * DAY);
-        const past = state.fresh ? await reader.view(box, (day - 365) * DAY) : null;
-        const newest = state.both ? await reader.view(box, LAST * DAY) : null;
+        const now = await file.view(box, day * DAY);
+        const past = state.fresh ? await file.view(box, (day - 365) * DAY) : null;
+        const newest = state.both ? await file.view(box, LAST * DAY) : null;
         shown = { rows: now.rows, day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)), newest: newest?.rows };
         $('error').hidden = true;
-      } catch (e) { $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; break; }
-      const b = reader.total.bytes - bytes, n = reader.total.requests - requests;
+      } catch (e) { $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue; }
+      const b = file.total.bytes - bytes, n = file.total.requests - requests;
       paint();
       $('count').textContent = `${shown.rows.length.toLocaleString('en')} things in this view`;
       $('last').textContent = b ? `Last load: ${size(b)}, ${n} requests, ${Math.round(performance.now() - began)} ms` : 'Last load: 0 KB, all from memory';
-      $('sum').textContent = `Total: ${size(reader.total.bytes)} of a 240 MB file`;
+      $('sum').textContent = `Total: ${size(file.total.bytes)} of a ${total} file`;
     }
     running = null;
   })();
@@ -137,8 +145,9 @@ function paint() {
 // ---------- controls ----------
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function move(x, y, km = state.km) {
-  // The file holds this box only. Outside it there are only parts of long roads.
-  Object.assign(state, { x: clamp(x, 72.78, 72.98), y: clamp(y, 18.90, 19.26), km: clamp(km, MIN_KM, MAX_KM) });
+  // Outside the limits there are only parts of long roads.
+  const [x0, y0, x1, y1] = city().limits;
+  Object.assign(state, { x: clamp(x, x0, x1), y: clamp(y, y0, y1), km: clamp(km, MIN_KM, MAX_KM) });
   update();
 }
 const zoom = (f, at) => {
@@ -146,9 +155,13 @@ const zoom = (f, at) => {
   const dx = at ? (at[0] - c.left) / c.width - .5 : 0, dy = at ? .5 - (at[1] - c.top) / c.height : 0;
   move(state.x + dx * state.km * kx() * g, state.y + dy * state.km * KY * c.height / c.width * g, km);
 };
-$('place').add(Object.assign(new Option('Choose a place', ''), { disabled: true, hidden: true }));
-for (const name of Object.keys(PLACES)) $('place').add(new Option(name));
-$('place').onchange = e => { $('thing').hidden = true; move(...PLACES[e.target.value], 2); };
+for (const [id, c] of Object.entries(CITIES)) $('city').add(new Option(c.name, id));
+function choose(id) {
+  state.city = $('city').value = id;
+  $('place').replaceChildren(Object.assign(new Option('Choose a place', ''), { disabled: true, hidden: true }), ...Object.keys(city().places).map(n => new Option(n)));
+}
+$('city').onchange = e => { $('thing').hidden = true; choose(e.target.value); move(...Object.values(city().places)[0], 2); }; // the date stays
+$('place').onchange = e => { $('thing').hidden = true; move(...city().places[e.target.value], 2); };
 Object.assign($('day'), { min: FIRST, max: LAST });
 $('day').oninput = e => { stop(); state.day = +e.target.value; $('thing').hidden = true; update(); };
 $('fresh').onchange = e => { state.fresh = e.target.checked; $('freshnote').hidden = !state.fresh; update(); };
@@ -235,10 +248,11 @@ function pick(e) {
 // ---------- start ----------
 const link = location.hash.slice(1).split(','), when = Date.parse(link[3]) / 1000 / DAY;
 if (link.length === 4 && [link[0], link[1], link[2], when].every(v => Number.isFinite(+v))) {
+  choose(+link[0] < 0 ? 'la' : 'mumbai'); // the longitude tells the city
   state.day = clamp(Math.floor(when), FIRST, LAST); state.km = clamp(+link[2], MIN_KM, MAX_KM);
   move(+link[0], +link[1]);
-} else update();
+} else { choose('mumbai'); update(); }
 let area = ''; // the observer also fires once at the start, when nothing changed
 new ResizeObserver(() => { const now = `${$('maps').clientWidth}x${$('maps').clientHeight}`; if (area && area !== now) update(); area = now; }).observe($('maps'));
 matchMedia('(prefers-color-scheme: dark)').onchange = () => shown && paint();
-window.mtm = { reader, state, update }; // for checks in the console
+window.mtm = { reader, state, update, CITIES }; // for checks in the console

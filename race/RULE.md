@@ -42,3 +42,13 @@ All readers in the race ask Chrome not to use its cache (`no-store`). Without it
 
 - Tiles round coordinates and ours does not. So we also report our format with coordinates rounded to the grid of the chosen tiles.
 - PMTiles uses gzip and we use ZSTD. So we also report the size of the same tiles with ZSTD.
+
+## Result, 2026-12-29: not won
+
+| Rival | Our bytes / rival bytes (limit 0.67) | Our time against the rival |
+|---|---|---|
+| PMTiles `one` | 0.56, pass | 649 against 459 ms, fail |
+| PMTiles `periods` | 1.93, **fail** | 649 against 231 ms, **fail** |
+| DuckDB-WASM | 0.07, pass | 649 against 2,974 ms, pass |
+
+Correct: ours and DuckDB 48 of 48 in Chrome. Tiles miss 2 invisible things of 459,393. Our format on the grid of the tiles: 1.45 times the bytes of `periods`. ZSTD in place of gzip would make the tiles 2% smaller. The script is `verdict.py`.

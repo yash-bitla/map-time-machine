@@ -11,7 +11,7 @@ med = st.median
 size = {c: json.loads((DATA / c / "race" / "bytes.json").read_text()) for c in ("mumbai", "la")}
 run = json.loads((DATA / "race.json").read_text())
 truth = {c: json.loads((DATA / c / "truth.json").read_text()) for c in size}
-assert not run["error"]
+assert not run.get("error")
 timed = {(r["name"], r["view"]): r for r in run["results"]}
 views = [v["key"] for v in run["views"]]
 assert len(views) == 48 and all(len(v["ours"]) == 120 for v in size.values())

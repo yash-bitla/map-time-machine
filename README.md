@@ -10,7 +10,9 @@ Choose a place and a date, and see [OpenStreetMap](https://www.openstreetmap.org
 
 ## Results
 
-I compared the file format with GeoParquet, a common file format for map data. The test asks for the same 240 places and dates in Mumbai and Los Angeles. An empty cache is assumed, and every byte counts: header, index and data.
+**Short version:** this format beats GeoParquet and DuckDB-WASM, but ordinary map tiles with one file for each period beat this format. See [the race](#the-race-a-simpler-rival-wins).
+
+I first compared the file format with GeoParquet, a common file format for map data. The test asks for the same 240 places and dates in Mumbai and Los Angeles. An empty cache is assumed, and every byte counts: header, index and data.
 
 **The median download is 45% of the best GeoParquet layout that I found** (95% bootstrap range: 43% to 48%). The download is smaller in all 240 views.
 
@@ -27,6 +29,26 @@ The costs and limits of this result:
 - **Part of the gain is a smaller index.** If the index is already in the cache, the median is 55%, not 45%.
 - **The gain is smaller in busy places on late dates.** In the weakest group, busy parts of Los Angeles on late dates, the median is 57%.
 - **The GeoParquet numbers come from an ideal reader.** It counts the bytes of the pages it needs in real files. No GeoParquet client ran, and I did not measure GeoParquet load time.
+
+### The race: a simpler rival wins
+
+GeoParquet is not the only choice. So I also raced this format against two ready-made ways to do the same job in a browser. I wrote the rule before I built a rival ([`race/RULE.md`](race/RULE.md)), and I chose the settings of each rival on separate tuning views.
+
+| Median per view | Download, Mumbai | Download, Los Angeles | Load time in Chrome |
+|---|---:|---:|---:|
+| **PMTiles, one file for each period** | **49 KB** | **90 KB** | **231 ms** |
+| PMTiles, all history in one file | 204 KB | 453 KB | 459 ms |
+| This format | 80 KB | 189 KB | 649 ms |
+| DuckDB-WASM on GeoParquet | 1,265 KB | 3,272 KB | 2,974 ms |
+
+**This format did not win.** Against PMTiles with all history in one file, it needs fewer bytes but more time. Against DuckDB-WASM, it is better in both. The best way is a set of ordinary map tiles for each period, where a thing is copied into each period in which it is true.
+
+- **It is not only because tiles round coordinates.** With coordinates on the same grid (about 0.6 m), this format still needs 1.45 times the bytes of the period tiles.
+- **Fewer requests.** The period tiles need 5 requests per view, and this format needs 36.
+- **Storage.** The period tiles use 249 MB (Mumbai) and 2,125 MB (Los Angeles). This format uses 228 and 1,812 MB. With fewer periods, the tiles need 82 and 663 MB and only slightly more bytes per view (on the tuning views).
+- **The tiles are correct.** 2 of 459,393 things are missing, and neither is visible: one area is less than half a meter wide, and one line has no length.
+
+The PMTiles and format downloads use all 240 test views. DuckDB and all load times use 48 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). The time to load the DuckDB program (34 MB before compression) does not count. The download of this format includes joined gaps.
 
 ### Scale
 
@@ -172,6 +194,26 @@ I have not done a full run yet. I tested the filter on 512 MB of real blocks fro
 
 </details>
 
+<details>
+<summary>Repeat the race</summary>
+
+You need the data from the steps above, Chrome, [tippecanoe](https://github.com/felt/tippecanoe) and about 60 GB of free disk space.
+
+```bash
+(cd race && npm install)
+uv run race/rivals.py mumbai tiles 16 0
+uv run race/rivals.py mumbai tiles 15 8
+uv run race/rivals.py mumbai duck 512 2.8
+uv run race/rounded.py mumbai
+node race/bytes.mjs test mumbai data/mumbai/race/bytes.json ours ours_rounded one periods
+uv run race/check.py mumbai data/mumbai/race/bytes.json
+# the same for la, with duck 1024 2.8 (about 30 minutes)
+node race/run.mjs test data/race.json ours one periods duck
+python3 race/verdict.py
+```
+
+</details>
+
 These tests need no data:
 
 ```bash
@@ -194,7 +236,7 @@ I did a quick search on 28 December 2026. It was not a full review.
 
 - [ohsome-planet](https://github.com/GIScience/ohsome-planet) converts OpenStreetMap history to GeoParquet.
 - [OSM Undelete](https://github.com/iandees/undelete) shows recent changes in the browser with DuckDB-WASM and GeoParquet.
-- [PMTiles](https://docs.protomaps.com/pmtiles/) stores map tiles in one static file. [powermap-tiles](https://github.com/kreed/powermap-tiles/pull/25) uses it for the history of power lines, with a start and an end date on each thing. **I have not compared my format with this method yet.**
+- [PMTiles](https://docs.protomaps.com/pmtiles/) stores map tiles in one static file. [powermap-tiles](https://github.com/kreed/powermap-tiles/pull/25) uses it for the history of power lines, with a start and an end date on each thing. The race above includes this method.
 
 ## Data and licenses
 

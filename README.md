@@ -248,7 +248,6 @@ uv run stage1/test_mtm.py
 ## Known gaps
 
 - The page shows two cities only: Mumbai and Los Angeles.
-- The sea has no color, only a coastline.
 - Things made of several parts (relations) are missing. This includes some lakes and large rivers.
 - The sea has the same color as the land.
 - "Mapped in the last year" can mislead. If someone cut an old road in two, one part looks new.

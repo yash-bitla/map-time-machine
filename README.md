@@ -127,11 +127,13 @@ I tuned all layouts on 60 separate views. The 240 test views cover quiet and bus
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/) and Node (I used version 26). The map data is not in this repo, so build it first. Get a free key for the [ohsome API](https://docs.ohsome.org/ohsome-api/v2/) and save it in a file named `.env`:
+You need [uv](https://docs.astral.sh/uv/) and Node (I used version 26). The map data is not in this repo, because the two map files need 1.8 GB and GitHub blocks files over 100 MiB. The scripts download the history and build the same files on your computer. Get a free key for the [ohsome API](https://docs.ohsome.org/ohsome-api/v2/) from its [signup page](https://account.heigit.org/signup) and save it in a file named `.env` in this folder:
 
 ```
 OHSOME_API_KEY=your-key
 ```
+
+The key has a daily limit. If the download stops, run the same command again later and it continues.
 
 Build the Mumbai map and start the page:
 

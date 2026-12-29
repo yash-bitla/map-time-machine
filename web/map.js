@@ -8,7 +8,7 @@ const PLACES = {
 const MIN_KM = .3, MAX_KM = 5, KY = 1 / 111.32;
 const $ = id => document.getElementById(id);
 const state = { x: 72.83, y: 18.92, km: 2, day: 16071, fresh: false, both: false };
-const reader = new Reader(httpRange('data/mumbai.mtm'), { gap: 4096 });
+const reader = new Reader(httpRange('data/mumbai.mtm'), { first: 4096, gap: 512, most: 6, hole: 8192 }); // the settings of the second race
 const kx = () => KY / Math.cos(state.y * Math.PI / 180);
 const say = day => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const size = b => (b < 1e6 ? `${(b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`);
@@ -54,7 +54,8 @@ function draw(canvas, rows, older) {
     for (const p of r.parts) { c.moveTo(X(p[0]), Y(p[1])); for (let i = 2; i < p.length; i += 2) c.lineTo(X(p[i]), Y(p[i + 1])); }
   };
   const isNew = r => older && !older.has((r.way ? 'w' : 'n') + r.id);
-  const all = rows.map(r => ({ r, k: kind(r), fresh: isNew(r), area: (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) }));
+  // Always the same order, so that labels do not depend on the order in the file.
+  const all = [...rows].sort((a, b) => a.way - b.way || a.id - b.id).map(r => ({ r, k: kind(r), fresh: isNew(r), area: (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) }));
   // Things that belong on the map but have no style yet are not drawn, only counted.
   for (const a of all.filter(a => a.k.area).sort((a, b) => a.k.z - b.k.z || b.area - a.area)) {
     trace(a.r); c.fillStyle = col(a.fresh && a.k.area === 'house' ? 'new' : a.k.area); c.fill('evenodd');
@@ -122,7 +123,7 @@ function update() {
       paint();
       $('count').textContent = `${shown.rows.length.toLocaleString('en')} things in this view`;
       $('last').textContent = b ? `Last load: ${size(b)}, ${n} requests, ${Math.round(performance.now() - began)} ms` : 'Last load: 0 KB, all from memory';
-      $('sum').textContent = `Total: ${size(reader.total.bytes)} of a 228 MB file`;
+      $('sum').textContent = `Total: ${size(reader.total.bytes)} of a 240 MB file`;
     }
     running = null;
   })();

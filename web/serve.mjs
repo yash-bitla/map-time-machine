@@ -1,4 +1,5 @@
 // A static file server with byte ranges, for this computer only.
+// The map file is data/<city>/f2.mtm (format 2, made by stage3/build.py).
 // Usage: node web/serve.mjs            as fast as possible
 //        RTT=60 MBPS=20 node web/serve.mjs     wait 60 ms per request, all answers share 20 Mbit/s
 import http from 'node:http';
@@ -17,7 +18,7 @@ http.createServer(async (req, res) => {
   try {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const city = url.match(/^\/data\/(mumbai|la)\.mtm$/);
-    const target = city ? path.join(here, '../data', city[1], 'test.mtm') : path.join(here, url === '/' ? 'index.html' : url);
+    const target = city ? path.join(here, '../data', city[1], 'f2.mtm') : path.join(here, url === '/' ? 'index.html' : url);
     if (!city && !target.startsWith(here + path.sep)) throw new Error('outside');
     file = await open(target);
     const { size } = await file.stat();

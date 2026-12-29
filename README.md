@@ -2,6 +2,8 @@
 
 Choose a place and a date, and see [OpenStreetMap](https://www.openstreetmap.org) as it looked on that day. The page reads small parts of one static file. There is no database server.
 
+**[Open the map](https://yashbitla.com/map-time-machine/)** (Mumbai and Los Angeles)
+
 ![Bandra Kurla Complex in Mumbai, as mapped on 1 January 2011 and on 30 November 2026](docs/mumbai-2011-2026.jpg)
 
 *Bandra Kurla Complex, Mumbai. Left: the map on 1 January 2011. Right: 30 November 2026. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), history from [ohsome](https://ohsome.org/copyrights).*
@@ -79,7 +81,7 @@ Load time depends on round trips more than on bytes. So the browser reader also 
 | Requests | 53 | 28 |
 | Load time in a browser | 975 ms | 654 ms |
 
-The download and request rows use the 120 Mumbai test views. The load times use 24 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). They do not include the time to connect. **I did not measure a real host or a real network.** The 45% result above is for exact pieces, without joined gaps.
+The download and request rows use the 120 Mumbai test views. The load times use 24 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). They do not include the time to connect. On the [live page](https://yashbitla.com/map-time-machine/) it is slower: about 2 seconds for a typical view with format 2, measured from one computer (20 views in each city, 30 December 2026). One request took about 0.4 seconds there, not 0.06. The 45% result above is for exact pieces, without joined gaps.
 
 ### Correctness
 

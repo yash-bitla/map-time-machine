@@ -1,0 +1,15 @@
+# Publishes the folder web/ on GitHub Pages. It runs only when someone starts it by hand.
+name: Publish the page
+on: workflow_dispatch
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.page.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - id: page
+        uses: actions/deploy-pages@v4

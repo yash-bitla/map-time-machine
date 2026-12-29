@@ -5,13 +5,13 @@ summary: OpenStreetMap remembers its own past. I put almost 19 years of Los Ange
 draft: true
 ---
 
-On 1 April 2016, OpenStreetMap had 472 buildings in a two-kilometre square around Venice, Los Angeles. A month later it had 6,189.
+On 1 April 2016, OpenStreetMap had 472 buildings in a two-kilometre square around Venice, Los Angeles. A month later it had 6,189. You can [see it on the map](https://yashbitla.com/map-time-machine/#-118.46900,33.99000,2.00,2016-04-01): move the slider a little to the right.
 
 Nobody built 5,700 houses in April. Volunteers had started to [import the city's building outlines](https://wiki.openstreetmap.org/wiki/Los_Angeles,_California/Buildings_Import), which are public data, and that month they reached Venice.
 
 ![Venice, Los Angeles, on two dates. On 1 January 2014 the map shows streets and a few buildings. On 30 November 2026 buildings fill the blocks.](/img/map-time-machine/la.jpg)
 
-I like this kind of history. OpenStreetMap keeps old versions of what its volunteers draw, so you can ask what the map looked like on any day. I built [a page](https://github.com/yash-bitla/map-time-machine) that does this for Los Angeles and Mumbai: pick a place, drag a slider, and the map goes back to 2008. It shows when people **mapped** a thing, which can be decades after someone built it.
+I like this kind of history. OpenStreetMap keeps old versions of what its volunteers draw, so you can ask what the map looked like on any day. I built [a page](https://yashbitla.com/map-time-machine/) that does this for Los Angeles and Mumbai: pick a place, drag a slider, and the map goes back to 2008. It shows when people **mapped** a thing, which can be decades after someone built it.
 
 ![Bandra Kurla Complex, Mumbai, on two dates. On 1 January 2011 the map shows the main roads. On 30 November 2026 it shows buildings, lanes and shops.](/img/map-time-machine/mumbai.jpg)
 
@@ -79,7 +79,7 @@ Next time I will race the boring rival first. I built and tuned a whole format b
 
 ## How far to trust this
 
-I tested two cities, on my own computer, with a simulated network. A real host will give other times. In the second race, my new format and the period tiles both had a short list of their contents before the clock started. The bytes of those lists count, but the trip to fetch them does not. Without its list, my format takes 284 ms and falls behind the tiles.
+I tested two cities, on my own computer, with a simulated network. The real internet is slower. On the [live page](https://yashbitla.com/map-time-machine/), a typical view took about 2 seconds from my laptop, because each request took about 0.4 seconds and not the 0.06 of my simulation. I did not race the other formats there. In the second race, my new format and the period tiles both had a short list of their contents before the clock started. The bytes of those lists count, but the trip to fetch them does not. Without its list, my format takes 284 ms and falls behind the tiles.
 
 The map leaves out things made of several parts, such as some lakes and large rivers. On some early dates the coastline has gaps, and there the page leaves the sea without color.
 

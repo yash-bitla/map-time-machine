@@ -10,7 +10,7 @@ Choose a place and a date, and see [OpenStreetMap](https://www.openstreetmap.org
 
 ## Results
 
-**Short version:** this format beats GeoParquet and DuckDB-WASM. Against ordinary map tiles with one file for each period it is a little faster and exact, but it needs about 11% more bytes, so it did not win by my own rule. See [the race](#the-race-against-ordinary-map-tiles-and-duckdb). The GeoParquet, scale and load time sections below are about format 1.
+**Short version:** this format beats GeoParquet and DuckDB-WASM. Against ordinary map tiles with one file for each period it is a little faster and exact, but it needs about 11% more bytes, so it did not win by my own rule. See [the race](#the-race-against-ordinary-map-tiles-and-duckdb). The GeoParquet, scale and load time sections below are about format 1. The map page uses format 2.
 
 I first compared the file format with GeoParquet, a common file format for map data. The test asks for the same 240 places and dates in Mumbai and Los Angeles. An empty cache is assumed, and every byte counts: header, index and data.
 
@@ -84,7 +84,8 @@ The download and request rows use the 120 Mumbai test views. The load times use 
 ### Correctness
 
 - All 240 benchmark answers equal a full scan of the source table.
-- The JavaScript reader gives the exact answer on all 300 views (240 test and 60 tuning).
+- The JavaScript reader gives the exact answer on all 540 views, for both formats (300 of the first benchmark and 240 of the second race).
+- The map page draws the same five test maps from format 1 and format 2, pixel for pixel.
 - On 10 dates, 3,395 of 3,396 things agree with the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API), which is separate software. The one difference is a closed way that covers the view. My data treats it as an area, but its outline does not touch the view.
 
 ## How the format works
@@ -137,8 +138,7 @@ Build the Mumbai map and start the page:
 ```bash
 uv run stage1/fetch.py mumbai       # download the history (about 4 minutes)
 uv run stage1/clean.py mumbai       # one table of states
-uv run stage1/views.py mumbai       # the benchmark places and dates
-uv run stage1/ours.py mumbai test   # build the file and check 120 views
+WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/mumbai/f2.mtm data/mumbai/states.parquet   # the map file (about 30 seconds)
 node web/serve.mjs                  # then open http://localhost:8137
 ```
 
@@ -147,10 +147,12 @@ To simulate the 4G network: `RTT=60 MBPS=20 node web/serve.mjs`
 <details>
 <summary>Repeat the full benchmark</summary>
 
-Do the first four steps above for `mumbai` and for `la`. The Los Angeles download took about 34 minutes. The data folder needs about 6 GB. Then run:
+Do the first two steps above for `mumbai` and for `la`. The Los Angeles download took about 34 minutes. The data folder needs about 6 GB. Then run:
 
 ```bash
 for city in mumbai la; do
+  uv run stage1/views.py $city        # the benchmark places and dates
+  uv run stage1/ours.py $city test    # build format 1 and check 120 views
   for layout in default slim repeat; do
     uv run stage1/opponents.py $city test $layout 3
   done
@@ -159,8 +161,7 @@ uv run stage1/verdict.py            # the stop rule
 uv run stage1/final.py              # the go or no-go rule
 uv run stage1/overpass.py           # compare with Overpass
 uv run web/truth.py                 # answers for the reader test
-node --test web/reader.test.mjs
-node web/load.mjs                   # load time model
+node web/load.mjs                   # load time model of format 1
 ```
 
 </details>
@@ -222,6 +223,7 @@ uv run web/truth.py 2
 VIEWS=2 node race/bytes.mjs test mumbai data/mumbai/race/bytes2.json new cold periods one ours    # the same for la
 VIEWS=2 node race/run.mjs test data/race2.json new cold periods one ours duck
 python3 race/verdict2.py
+node --test web/reader.test.mjs     # both formats, 540 views
 ```
 
 </details>

@@ -319,6 +319,8 @@ I did a quick search on 28 December 2026. It was not a full review.
 
 ## Data and licenses
 
+The code is under the [MIT license](LICENSE). That license does not cover the map data, also not the small parts of it in `web/hint.js` and `web/lists.js`.
+
 Map data is © OpenStreetMap contributors. According to [ohsome](https://ohsome.org/copyrights), data from 12 September 2012 is under the ODbL 1.0, and older data is under CC-BY-SA 2.0. The scripts never save user names or user ids. The filter for the full history file keeps changeset ids in its working files, because it needs them to build shapes. The tables and the map files do not have them.
 
 The page includes [fzstd](https://github.com/101arrowz/fzstd) (MIT license) to decompress ZSTD in the browser.

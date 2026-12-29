@@ -8,7 +8,7 @@ All cities and dates are in one file: [`web/cities.json`](../web/cities.json). T
 
 **Add a city.** This example adds a small part of Pune. I tested these steps from the download to the map: about 90 seconds and 8 requests to the API for the download, and a 20 MB map file.
 
-1. Add an entry to `"cities"`. The first city in the file is the one that the page opens with.
+1. Add an entry to `"cities"`. To open the page with your city, change `"open"`: a city, a place and a date.
 
    ```json
    "pune": {
@@ -19,7 +19,7 @@ All cities and dates are in one file: [`web/cities.json`](../web/cities.json). T
 
    - `box`: west, south, east, north, in degrees.
    - `grid`: columns and rows for the download. Mumbai uses squares of about 0.055 degrees. If a square is too large for the API, the script splits it.
-   - `places`: the menu, as longitude and latitude. Give at least one.
+   - `places`: the buttons, as longitude and latitude. Give at least one.
 
 2. Download the history and build the file:
 
@@ -30,7 +30,8 @@ All cities and dates are in one file: [`web/cities.json`](../web/cities.json). T
    ```
 
 3. Run `node web/lists.mjs`. It puts the start of each map file into the page, which saves one trip. The page also works without this step.
-4. Start the page with `node web/serve.mjs`.
+4. Run `uv run web/counts.py`. It counts the buildings of each month for the timeline. Without this step, the timeline has no bars for your city.
+5. Start the page with `node web/serve.mjs`.
 
 For a city at the sea, also add `"sea"`: a box a little larger than `box`, in which the coastline has no gap. Then run `node web/sea_hint.mjs`. Without it, only a view of open water has no color.
 

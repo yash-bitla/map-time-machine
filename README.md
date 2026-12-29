@@ -42,15 +42,17 @@ You need [uv](https://docs.astral.sh/uv/), Node (I used version 26) and a free k
    uv run stage1/fetch.py mumbai       # download the history (about 4 minutes)
    uv run stage1/clean.py mumbai       # one table of states
    WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/mumbai/f2.mtm data/mumbai/states.parquet   # the map file (about 30 seconds)
-   node web/serve.mjs                  # then open http://localhost:8137
+   node web/serve.mjs                  # start the page
    ```
+
+4. Open the Mumbai map: http://localhost:8137/#72.86500,19.06500,2.00,2015-06-01
 
 The key has a daily limit. If the download stops, run the same command again later and it continues.
 
 <details>
 <summary>Add Los Angeles</summary>
 
-The city menu also shows Los Angeles. It works after you build its file. The download took about 34 minutes and the build about 4 minutes.
+The page also has a button for Los Angeles, and opens there without the address above. It works after you build its file. The download took about 34 minutes and the build about 4 minutes.
 
 ```bash
 uv run stage1/fetch.py la
@@ -64,7 +66,7 @@ The map data is not in this repo, because the two map files need 1.8 GB. The scr
 
 ## Make your own data
 
-1. Add your city to [`web/cities.json`](web/cities.json): a name, a box and a few places for the menu.
+1. Add your city to [`web/cities.json`](web/cities.json): a name, a box and a few places for the buttons.
 2. Run the same three commands (`fetch.py`, `clean.py`, `build.py`) with the name of your city.
 3. Start the page with `node web/serve.mjs`.
 
@@ -110,7 +112,7 @@ The [blog post](https://yashbitla.com/blog/map-time-machine/) tells the full sto
 - The page has two cities: Mumbai and Los Angeles. You can [add your own](#make-your-own-data).
 - Things made of several parts (relations) are missing. This includes some lakes and large rivers.
 - The sea has no color where the coastline of that day has a gap. This happens most in Los Angeles before 2013.
-- "Mapped in the last year" can mislead. If someone cut an old road in two, one part looks new.
+- "Mark new things" can mislead. If someone cut an old road in two, one part looks new.
 
 ## Data and licenses
 

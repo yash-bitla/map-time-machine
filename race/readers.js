@@ -8,11 +8,11 @@ import { Reader, parseWkb } from '../web/reader.js';
 const period = (list, t) => list.files.find(f => f.a <= t && t < f.b) ?? list.files.at(-1);
 const inside = (b, [x0, y0, x1, y1]) => b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0;
 
-export async function ours(range, v) {
-  const r = new Reader(range, { gap: 4096 });
+export async function ours(range, v, how = { gap: 4096 }) {
+  const r = new Reader(range, how);
   const { rows } = await r.view(v.box, v.t / 1e6);
   for (const x of rows) void x.tags; // the tags are decoded on first use, so use them here
-  return { rows, rounds: r.log.length };
+  return { rows, rounds: r.log.length, log: r.log };
 }
 
 // rangeOf(file) gives a function (start, end) => bytes, like the reader of our format.

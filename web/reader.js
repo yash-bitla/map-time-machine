@@ -1,7 +1,8 @@
-// Reads the Map Time Machine format (stage1/mtm.py) by byte ranges. Runs in the browser and in Node.
+// Reads the Map Time Machine formats 1 (stage1/mtm.py) and 2 (stage3/pack.py) by byte ranges. Runs in the browser and in Node.
 import { decompress } from './vendor/fzstd.js';
 
 export const DAY = 86400;
+const FIRST = 13879, LAST = 20788; // the days that the files cover, see stage1/mtm.py
 const STEPS = 65535;
 
 // All first bytes, then all second bytes, and so on, back to numbers.
@@ -67,6 +68,117 @@ function decodePiece(raw, d0) {
   return rows;
 }
 
+// Format 2, see stage3/pack.py.
+function decodePiece2(buf, d0) {
+  let raw, p;
+  const num = () => { let v = 0, m = 1, b; do { b = raw[p++]; v += (b & 127) * m; m *= 128; } while (b > 127); return v; };
+  const signed = () => { const z = num(); return z % 2 ? -(z + 1) / 2 : z / 2; };
+  const open = (bytes, k) => { // the two numbers and the start of each of the k streams of a group
+    raw = bytes; p = 0;
+    const n = num(), m = num(), at = Array.from({ length: k }, num);
+    for (let i = 0, a = p; i < k; i++) { const len = at[i]; at[i] = a; a += len; }
+    return [n, m, [...at, bytes.length]];
+  };
+  let groups;
+  if (buf[0] === 1) {
+    raw = decompress(buf.subarray(1)); p = 0;
+    const a = num(), b = num();
+    groups = [raw.subarray(p, p + a), raw.subarray(p + a, p + a + b), raw.subarray(p + a + b)];
+  } else {
+    raw = buf; p = 1;
+    const a = num(), b = num();
+    groups = [buf.subarray(p, p + a), buf.subarray(p + a, p + a + b), buf.subarray(p + a + b)].map(x => decompress(x));
+  }
+
+  const [n, m, at] = open(groups[0], 6);
+  const flags = raw.subarray(at[0], at[1]);
+  const list = (from, count, step) => { p = from; const v = new Array(count); for (let i = 0; i < count; i++) v[i] = step(); return v; };
+  let last = 0, k = 0, same = 0;
+  for (const f of flags) { k += f >> 1 & 1; same += f >> 2 & 1; }
+  const ids = list(at[1], n, () => last += signed());
+  const text = list(at[2], n, num);
+  last = 0;
+  const times = list(at[3], m, () => last += num());
+  const t0 = list(at[4], k, num), t1 = list(at[5], k, num);
+
+  const [, , ta] = open(groups[1], 3), utf = new TextDecoder();
+  const kinds = utf.decode(raw.subarray(ta[1], ta[2])).split('\x00').map(x => x.split('\x01'));
+  const which = list(ta[0], text.reduce((a, b) => Math.max(a, b), 0) + 1, num);
+  const values = utf.decode(raw.subarray(ta[2], ta[3])).split('\x00').map(x => x.split('\x01'));
+  const col = new Map(), next = values.map(() => 0);
+  for (const w of which) for (const key of kinds[w]) if (!col.has(key)) col.set(key, col.size);
+  const pairs = which.map(w => kinds[w].map(key => { const c = col.get(key); return [key, values[c][next[c]++]]; }));
+
+  const [, , sa] = open(groups[2], 6), shapes = [];
+  const heads = [];
+  p = sa[0];
+  for (let i = 0; i < n - same; i++) {
+    const h = num(), kind = h % 4, count = Math.floor(h / 4);
+    heads.push([kind, kind > 1 ? Array.from({ length: count }, num) : [2]]);
+  }
+  const real = heads.filter(h => h[0]).length;
+  last = 0; const fx = list(sa[1], real, () => last += signed());
+  last = 0; const fy = list(sa[2], real, () => last += signed());
+  let px = sa[3], py = sa[4], pr = sa[5], r = 0;
+  for (const [kind, sizes] of heads) {
+    if (!kind) {
+      p = pr; const len = num(); pr = p + len;
+      const geomBytes = raw.subarray(p, pr);
+      shapes.push({ ...parseWkb(raw, p), geomBytes });
+      continue;
+    }
+    let sx = fx[r], sy = fy[r++], fresh = true;
+    const parts = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const s of sizes) {
+      const count = s >> 1, stored = count - (s & 1), a = new Float64Array(2 * count);
+      let x = sx, y = sy;
+      p = px;
+      for (let i = 0; i < stored; i++) { if (i || !fresh) x += signed(); if (!i) sx = x; a[2 * i] = x / 1e7; if (x < box[0]) box[0] = x; if (x > box[2]) box[2] = x; }
+      px = p; p = py;
+      for (let i = 0; i < stored; i++) { if (i || !fresh) y += signed(); if (!i) sy = y; a[2 * i + 1] = y / 1e7; if (y < box[1]) box[1] = y; if (y > box[3]) box[3] = y; }
+      py = p;
+      if (s & 1) { a[2 * count - 2] = a[0]; a[2 * count - 1] = a[1]; }
+      parts.push(a); fresh = false;
+    }
+    shapes.push({ type: kind, parts, box: box.map(v => v / 1e7), get geomBytes() { return wkb(kind, parts); } });
+  }
+
+  const rows = [];
+  for (let i = 0, j = 0, s = -1; i < n; i++) {
+    if (!(flags[i] & 4)) s++;
+    const g = shapes[s], own = pairs[text[i]], diary = flags[i] & 2;
+    rows.push({
+      way: (flags[i] & 1) === 1, id: ids[i], type: g.type, parts: g.parts, box: g.box,
+      get geomBytes() { return g.geomBytes; },
+      get tagBytes() {
+        const s = own[0][0] === '\x02' ? own[0][1] : `{${own.map(([a, b]) => JSON.stringify(a) + ':' + JSON.stringify(b)).join()}}`;
+        return new TextEncoder().encode(s);
+      },
+      get tags() {
+        const v = own[0][0] === '\x02' ? JSON.parse(own[0][1]) : Object.fromEntries(own);
+        Object.defineProperty(this, 'tags', { value: v }); return v;
+      },
+      t0: diary ? d0 * DAY + times[t0[j]] : -Infinity, t1: diary ? d0 * DAY + times[t1[j]] : Infinity,
+    });
+    if (diary) j++;
+  }
+  return rows;
+}
+
+function wkb(kind, parts) {
+  const size = kind === 1 ? 21 : 9 + parts.reduce((a, x) => a + 8 * x.length, 0) + (kind === 3 ? 4 * (parts.length - 1) + 4 : 0);
+  const out = new Uint8Array(size), dv = new DataView(out.buffer);
+  let p = 5;
+  out[0] = 1; dv.setUint32(1, kind, true);
+  const count = v => { dv.setUint32(p, v, true); p += 4; };
+  if (kind === 3) count(parts.length);
+  for (const a of parts) {
+    if (kind > 1) count(a.length / 2);
+    for (const v of a) { dv.setFloat64(p, v, true); p += 8; }
+  }
+  return out;
+}
+
 // Join ranges with a small hole between them into one request. Returns [start, end, members].
 export function merge(ranges, gap) {
   const out = [];
@@ -80,8 +192,9 @@ export function merge(ranges, gap) {
 
 export class Reader {
   // fetchRange(start, end) gives a Uint8Array of [start, end). keep: how many pieces stay in memory.
-  constructor(fetchRange, { gap = 0, keep = 4000 } = {}) {
-    Object.assign(this, { fetchRange, gap, keep, nodes: new Map(), pieces: new Map() });
+  // first: bytes of the first request. If the root node of the index fits, it needs no request of its own.
+  constructor(fetchRange, { gap = 0, keep = 4000, first = 512 } = {}) {
+    Object.assign(this, { fetchRange, gap, keep, first, nodes: new Map(), pieces: new Map() });
     this.total = { bytes: 0, requests: 0 };
     this.log = []; // one entry per round trip: [[bytes of each request], ...]
   }
@@ -95,30 +208,56 @@ export class Reader {
       const buf = await this.fetchRange(a, b);
       if (buf.length !== b - a) throw new Error(`asked for ${b - a} bytes, got ${buf.length}`);
       this.total.bytes += b - a; this.total.requests++;
-      for (const r of members) cache.set(r.at, decode(decompress(buf.subarray(r.at - a, r.at - a + r.len)), r));
+      for (const r of members) cache.set(r.at, decode(buf.subarray(r.at - a, r.at - a + r.len), r));
     }));
   }
 
   open() {
     this.ready ??= (async () => {
-      // The root node has at most 16 entries, so the first 512 bytes hold the header and the root.
-      const buf = await this.fetchRange(0, 512), dv = new DataView(buf.buffer, buf.byteOffset);
-      this.log.push([512]); this.total.bytes += 512; this.total.requests++;
-      const head = { MTM1: 80, MTM2: 104 }[String.fromCharCode(...buf.subarray(0, 4))]; // room for 5 or 8 index levels
+      // In format 1 the root node has at most 16 entries, so the first 512 bytes hold the header and the root.
+      const buf = await this.fetchRange(0, this.first), dv = new DataView(buf.buffer, buf.byteOffset);
+      this.log.push([buf.length]); this.total.bytes += buf.length; this.total.requests++;
+      const magic = String.fromCharCode(...buf.subarray(0, 4));
+      const head = { MTM1: 80, MTM2: 104, MTM3: 80 }[magic]; // room for 5 or 8 index levels
+      this.second = magic > 'MTM2';
       if (!head) throw new Error('not an MTM file');
       this.box = [8, 16, 24, 32].map(p => dv.getFloat64(p, true));
       this.levels = Array.from({ length: (head - 40) / 8 }, (_, i) => Number(dv.getBigUint64(40 + i * 8, true))).filter(Boolean);
       this.piecesAt = head + this.levels.reduce((a, b) => a + b, 0);
       this.root = { at: head, len: dv.getUint32(4, true), box: this.box };
-      if (head + this.root.len <= 512) this.nodes.set(head, this.node(decompress(buf.subarray(head, head + this.root.len))));
+      if (head + this.root.len <= buf.length) this.nodes.set(head, this.node(decompress(buf.subarray(head, head + this.root.len))));
     })();
     return this.ready;
   }
 
   node(raw) {
+    if (this.second) return this.node2(raw);
     const n = (raw.length - 9) / 16, first = Number(new DataView(raw.buffer, raw.byteOffset).getBigUint64(1, true));
     const col = [0, 2, 4, 6, 8, 10].map(o => unplanes(raw, 9 + o * n, n, 2));
     return { last: raw[0] === 1, first, col, len: unplanes(raw, 9 + 12 * n, n, 4) };
+  }
+
+  // Format 2, see stage3/index.py. A leaf has the cells and the periods of each block.
+  node2(raw) {
+    const dv = new DataView(raw.buffer, raw.byteOffset), last = raw[0] === 1, first = Number(dv.getBigUint64(1, true)), n = dv.getUint16(9, true);
+    let pos = 11;
+    const read = (count, width) => { pos += count * width; return unplanes(raw, pos - count * width, count, width); };
+    const col = [0, 1, 2, 3].map(() => read(n, 2));
+    if (!last) return { last, first, col, len: read(n, 4) };
+    const cells = read(n, 2), periods = read(n, 2), sum = a => a.reduce((x, y) => x + y, 0), c = sum(cells);
+    const sides = [0, 1, 2, 3].map(k => raw.subarray(pos + k * c, pos + (k + 1) * c));
+    pos += 4 * c;
+    const step = read(sum(periods) - n, 2), size = read(cells.reduce((a, x, i) => a + x * periods[i], 0), 4);
+    const len = new Float64Array(n), blocks = [];
+    for (let i = 0, at = 0, d = 0, s = 0; i < n; i++) {
+      const C = cells[i], P = periods[i], days = [FIRST], own = new Float64Array(C * P); // own[period * C + cell]
+      for (let k = 1; k < P; k++) days.push(days[k - 1] + step[d++]);
+      for (let j = 0; j < C; j++) for (let k = 0, v = 0; k < P; k++) { const z = size[s++]; v += z % 2 ? -(z + 1) / 2 : z / 2; own[k * C + j] = v; }
+      len[i] = sum(own);
+      blocks.push({ days, own, sides: sides.map(x => x.subarray(at, at + C)) });
+      at += C;
+    }
+    return { last, first, col, len, blocks };
   }
 
   // The pieces that a view needs. Reads the index only.
@@ -128,16 +267,29 @@ export class Reader {
     let nodes = [this.root], levelAt = this.root.at;
     for (const size of this.levels) {
       levelAt += size;
-      await this.load(nodes, this.nodes, raw => this.node(raw));
+      await this.load(nodes, this.nodes, buf => this.node(decompress(buf)));
       const below = [];
       for (const { at, box: [u0, v0, u1, v1] } of nodes) {
-        const { last, first, col, len } = this.nodes.get(at);
+        const { last, first, col, len, blocks } = this.nodes.get(at);
         let pos = (last ? this.piecesAt : levelAt) + first;
         for (let i = 0; i < len.length; pos += len[i++]) {
-          if (col[4][i] > day || col[5][i] <= day) continue;
+          if (!this.second && (col[4][i] > day || col[5][i] <= day)) continue;
           const b = [ungrid(col[0][i], u0, u1), ungrid(col[1][i], v0, v1), ungrid(col[2][i], u0, u1), ungrid(col[3][i], v0, v1)];
           if (b[0] > x1 || b[2] < x0 || b[1] > y1 || b[3] < y0) continue;
-          (last ? want : below).push({ at: pos, len: len[i], box: b, d0: col[4][i], d1: col[5][i] });
+          if (blocks) { // format 2: the period of the day, and in it only the cells that touch the view
+            const { days, own, sides } = blocks[i], C = sides[0].length;
+            const sx = Math.max((b[2] - b[0]) / 255, 1e-12), sy = Math.max((b[3] - b[1]) / 255, 1e-12);
+            let k = days.length - 1, p = pos;
+            while (k > 0 && days[k] > day) k--;
+            for (let j = 0; j < k * C; j++) p += own[j];
+            for (let j = 0; j < C; p += own[k * C + j++]) {
+              const c = [b[0] + sides[0][j] * sx, b[1] + sides[1][j] * sy, b[0] + sides[2][j] * sx, b[1] + sides[3][j] * sy];
+              if (!own[k * C + j] || c[0] > x1 || c[2] < x0 || c[1] > y1 || c[3] < y0) continue;
+              want.push({ at: p, len: own[k * C + j], box: c, d0: days[k], d1: days[k + 1] ?? LAST });
+            }
+            continue;
+          }
+          (last ? want : below).push({ at: pos, len: len[i], box: b, d0: col[4]?.[i], d1: col[5]?.[i] });
         }
       }
       nodes = below;
@@ -148,13 +300,16 @@ export class Reader {
   // Everything that is on the map in the box at second t.
   async view(box, t) {
     const want = await this.find(box, t);
-    await this.load(want, this.pieces, (raw, r) => decodePiece(raw, r.d0));
-    const [x0, y0, x1, y1] = box, rows = [];
+    await this.load(want, this.pieces, (buf, r) => this.second ? decodePiece2(buf, r.d0) : decodePiece(decompress(buf), r.d0));
+    const [x0, y0, x1, y1] = box, rows = [], seen = new Set(); // format 2 has a thing twice if it crosses the border of two blocks
     for (const w of want) {
       const piece = this.pieces.get(w.at);
       this.pieces.delete(w.at); this.pieces.set(w.at, piece); // newest use last
       for (const r of piece) {
-        if (r.t0 <= t && r.t1 > t && r.box[0] <= x1 && r.box[2] >= x0 && r.box[1] <= y1 && r.box[3] >= y0) rows.push(r);
+        if (r.t0 <= t && r.t1 > t && r.box[0] <= x1 && r.box[2] >= x0 && r.box[1] <= y1 && r.box[3] >= y0) {
+          const key = r.id * 2 + r.way;
+          if (!seen.has(key)) { seen.add(key); rows.push(r); }
+        }
       }
     }
     for (const at of this.pieces.keys()) { if (this.pieces.size <= this.keep) break; this.pieces.delete(at); }

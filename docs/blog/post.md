@@ -1,7 +1,7 @@
 ---
-title: I built a file format for old maps. Ordinary map tiles still needed fewer bytes.
+title: 5,700 buildings appeared on the map of Venice Beach in one month. I built a time machine to watch it happen.
 date: 2026-12-30
-summary: I wanted a map with a date slider and no database behind it. My format beat GeoParquet and DuckDB in the browser, then lost to a simpler idea. A rewrite made it slightly faster than that idea, but not smaller.
+summary: OpenStreetMap remembers its own past. I put almost 19 years of Los Angeles and Mumbai behind a date slider, with no database, and raced my file format against the usual tools.
 draft: true
 ---
 

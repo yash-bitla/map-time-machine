@@ -154,6 +154,57 @@ WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000 uv run stage3/build.py data/l
 
 To simulate the 4G network: `RTT=60 MBPS=20 node web/serve.mjs`
 
+## Make your own data
+
+All cities and dates are in one file: [`web/cities.json`](web/cities.json). The scripts and the page read it.
+
+**Add a city.** This example adds a small part of Pune. I tested these steps from the download to the map: about 90 seconds and 9 requests to the API for a 20 MB map file.
+
+1. Add an entry to `"cities"`. The first city in the file is the one that the page opens with.
+
+   ```json
+   "pune": {
+     "name": "Pune", "box": [73.83, 18.50, 73.89, 18.55], "grid": [1, 1],
+     "places": { "Shivajinagar": [73.85, 18.53] }
+   }
+   ```
+
+   - `box`: west, south, east, north, in degrees.
+   - `grid`: columns and rows for the download. Mumbai uses squares of about 0.055 degrees. If a square is too large for the API, the script splits it.
+   - `places`: the menu, as longitude and latitude. Give at least one.
+
+2. Download the history and build the file:
+
+   ```bash
+   uv run stage1/fetch.py pune
+   uv run stage1/clean.py pune
+   WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/pune/f2.mtm data/pune/states.parquet
+   ```
+
+3. Start the page with `node web/serve.mjs`.
+
+For a city at the sea, also add `"sea"`: a box a little larger than `box`, in which the coastline has no gap. Then run `node web/sea_hint.mjs`. Without it, only a view of open water has no color.
+
+**Get newer data.** Change `"end"` in `web/cities.json` to a later date that the API already has. The script keeps finished downloads, so delete the folder `data/<city>/cells` of each city and run the steps again. This changes the numbers in the benchmark.
+
+**Compare settings.** `WORDS`, `LAM` and `CELL` change the size of the file and of each download. I chose them for Mumbai and Los Angeles on separate tuning views. For another city they are only a start.
+
+## Put it online
+
+The page needs no server program, only a host that supports byte ranges. The page itself fits on GitHub Pages. The map files are too large for it, so they need another host, for example Cloudflare R2.
+
+1. Upload each `data/<city>/f2.mtm` as `<city>.mtm`.
+2. Write the address of that host in `"host"` in `web/cities.json`.
+3. If the page and the files have different addresses, allow the page to read the files (CORS). For R2:
+
+   ```json
+   [{ "AllowedOrigins": ["https://your-page.example"], "AllowedMethods": ["GET", "HEAD"], "AllowedHeaders": ["range"], "ExposeHeaders": ["Content-Range"], "MaxAgeSeconds": 7200 }]
+   ```
+
+4. Publish the folder `web/`. The workflow [`pages.yml`](.github/workflows/pages.yml) does this for GitHub Pages when you start it by hand.
+
+Keep the credit line on the page. The OpenStreetMap license requires it.
+
 <details>
 <summary>Repeat the full benchmark</summary>
 
@@ -250,7 +301,7 @@ uv run stage1/test_mtm.py
 
 ## Known gaps
 
-- The page shows two cities only: Mumbai and Los Angeles.
+- The page has two cities: Mumbai and Los Angeles. You can [add your own](#make-your-own-data).
 - Things made of several parts (relations) are missing. This includes some lakes and large rivers.
 - The sea has no color where the coastline of that day has a gap. This happens most in Los Angeles before 2013. OpenStreetMap has only coastlines, so `web/sea.js` computes the sea from them. For a view with no coastline it uses `web/hint.js`, a rough coast of today (made by `web/sea_hint.mjs`).
 - "Mapped in the last year" can mislead. If someone cut an old road in two, one part looks new.

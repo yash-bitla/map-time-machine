@@ -1,5 +1,5 @@
 // history cuts one region out of the OpenStreetMap full history file, in one pass over the network.
-// The file is never saved. README.md has the steps.
+// The file is never saved. docs/benchmarks.md has the steps.
 package main
 
 import (

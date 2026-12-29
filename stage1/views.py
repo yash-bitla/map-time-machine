@@ -3,6 +3,7 @@
 # dependencies = ["duckdb", "pyarrow"]
 # ///
 """Choose the places and dates of the benchmark. Usage: uv run stage1/views.py mumbai
+       uv run stage1/views.py mumbai 303 0 views2.json      new test views for the second race
 
 Per city: 2 areas (quiet, busy) x 3 periods x (20 test + 5 tuning) views = 150.
 Two cities give 240 test and 60 tuning views. The seed is fixed and is not the seed of limit.py.
@@ -32,7 +33,7 @@ from limit import PERIODS, ROOT
 SEED, TEST, TUNE = 202, 20, 5
 
 
-def main(city):
+def main(city, seed=SEED, tune=TUNE, out="views.json"):
     d = ROOT / "data" / city
     con = duckdb.connect()
     con.execute(f"CREATE TABLE s AS SELECT xmin, ymin, xmax, ymax, t0, t1 FROM read_parquet('{d}/states.parquet')")
@@ -44,11 +45,11 @@ def main(city):
                         FROM s WHERE (xmin+xmax)/2 BETWEEN {bx0} AND {bx1}
                         AND (ymin+ymax)/2 BETWEEN {by0} AND {by1} GROUP BY ALL ORDER BY n, x, y""").fetchall()
     areas = {"quiet": cells[:len(cells) // 2], "busy": cells[-(len(cells) // 4):]}
-    rng, views, redrawn = random.Random(f"{SEED}-{city}"), [], 0
+    rng, views, redrawn = random.Random(f"{seed}-{city}"), [], 0
     for area, pool in areas.items():
         for period, (a, b) in PERIODS.items():
             a, b = (datetime.fromisoformat(v).replace(tzinfo=timezone.utc) for v in (a, b))
-            for i in range(TEST + TUNE):
+            for i in range(TEST + int(tune)):
                 km = 1 if i % 2 == 0 else 3
                 while True:
                     cx, cy, _ = rng.choice(pool)
@@ -63,9 +64,9 @@ def main(city):
                     redrawn += 1
                 views.append(dict(set="test" if i < TEST else "tune", area=area, period=period,
                                   km=km, box=box, t=t, n_alive=n))
-    (d / "views.json").write_text(json.dumps(views))
+    (d / out).write_text(json.dumps(views))
     print(f"{city}: {len(views)} views, {redrawn} empty draws repeated")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

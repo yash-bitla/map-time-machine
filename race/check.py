@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["duckdb", "numpy", "shapely"]
 # ///
-"""Are the answers of the tiles correct? Usage: uv run race/check.py mumbai bytes.json
+"""Are the answers of the tiles correct? Usage: uv run race/check.py mumbai bytes.json [2]
 
 Tiles know the real shape of a thing. Our table search uses its box. So the two lists can differ, and the check is:
   missing  things whose real shape touches the view (1 m smaller), but the tiles do not have them
@@ -19,10 +19,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 M = 1e-5  # degrees, about 1 m
 
 
-def main(city, results):
+def main(city, results, n=""):
     d, con = ROOT / "data" / city, duckdb.connect()
     con.execute(f"CREATE TABLE s AS SELECT osm_id * 2 + (osm_type = 'way')::INT id, t0, t1, xmin, ymin, xmax, ymax, geom::BLOB geom FROM '{d}/states.parquet'")
-    views, res = json.loads((d / "views.json").read_text()), json.loads(pathlib.Path(results).read_text())
+    views, res = json.loads((d / f"views{n}.json").read_text()), json.loads(pathlib.Path(results).read_text())
     count = {n: [0, 0, 0, 0] for n in res}
     for k in range(len(next(iter(res.values())))):
         v = views[next(iter(res.values()))[k]["i"]]

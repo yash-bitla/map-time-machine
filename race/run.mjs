@@ -1,10 +1,11 @@
 // The race in real Chrome. A local server slows all answers in the same way and counts the bytes.
 // Usage: node race/run.mjs tune out.json ours tiles_14_0 duck_8192_2.8      30 + 30 tuning views, fewer with N=12
 //        node race/run.mjs test out.json ...                                48 test views, 4 of each group
-// RTT=60 MBPS=20 is the default. RTT=0 MBPS=0 is as fast as possible.
+// VIEWS=2 takes the views of the second race. RTT=60 MBPS=20 is the default. RTT=0 MBPS=0 is as fast as possible.
 import http from 'node:http';
 import { open, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,14 +20,24 @@ const json = async f => JSON.parse(await readFile(path.join(root, f)));
 const chosen = await json('race/chosen.json'); // one, periods and duck are short names for the chosen settings
 const views = [], lists = {};
 for (const city of cities) {
-  const all = (await json(`data/${city}/views.json`)).map((v, i) => ({ ...v, city, key: `${city} ${i}` })).filter(v => v.set === set);
+  const all = (await json(`data/${city}/views${process.env.VIEWS ?? ''}.json`)).map((v, i) => ({ ...v, city, key: `${city} ${i}` })).filter(v => v.set === set);
   // The first 4 of each group, with 2 of 1 km and 2 of 3 km. Tuning has 5 in each group.
   const groups = Map.groupBy(all, v => `${v.area} ${v.period}`);
   const each = Number(process.env.N ?? (set === 'test' ? 4 : 5));
   for (const g of groups.values()) views.push(...g.slice(0, each));
-  for (const n of names) if (n !== 'ours') {
+  for (const n of names) if (/^(new|cold)/.test(n)) { // format 2. cold: without the list. new_4096 is the same file with another limit for holes
+    const { file, gap, hole } = chosen[city].new, f = path.join(root, 'data', city, file);
+    const h = Buffer.alloc(80), fd = await open(f);
+    await fd.read(h, 0, 80, 0);
+    const size = 80 + h.readUInt32LE(4) + Number(h.readBigUInt64LE(72)), list = Buffer.alloc(size);
+    await fd.read(list, 0, size, 0);
+    // The page has the list from the start. Its bytes count, see size in the results.
+    lists[`${city} ${n}`] = { stored: (await fd.stat()).size, size: n.startsWith('new') ? size : 0, at: `/data/${city}/${file}`, list: list.toString('base64'), gap, hole: Number(n.split('_')[1] ?? hole) };
+    await fd.close();
+  } else if (n !== 'ours') {
     const dir = chosen[city][n] ?? n;
-    lists[`${city} ${n}`] = { ...await json(`data/${city}/race/${dir}/list.json`), at: `/data/${city}/race/${dir}/` };
+    const text = await readFile(path.join(root, `data/${city}/race/${dir}/list.json`));
+    lists[`${city} ${n}`] = { ...JSON.parse(text), at: `/data/${city}/race/${dir}/`, size: gzipSync(text).length };
   }
 }
 // Without this, DuckDB-WASM 1.32.0 downloads whole files.
@@ -43,7 +54,7 @@ const server = http.createServer(async (req, res) => {
     let reply = {};
     if (url === '/plan') reply = { names, lists, views, open: DUCK };
     else if (url === '/begin') now = { bytes: 0, requests: 0 };
-    else if (url === '/end') { results.push({ ...body, ...now }); }
+    else if (url === '/end') { results.push({ ...body, ...now, list: lists[`${body.view.split(' ')[0]} ${body.name}`]?.size ?? 0 }); }
     else if (url === '/done') finish(body.error);
     res.end(JSON.stringify(reply));
     return;
@@ -51,7 +62,7 @@ const server = http.createServer(async (req, res) => {
   let file;
   try {
     const target = path.join(root, url);
-    if (!target.startsWith(root + path.sep) || !/^\/(race|web|data\/(mumbai|la)\/(race|test\.mtm))/.test(url)) throw new Error('outside');
+    if (!target.startsWith(root + path.sep) || !/^\/(race|web|data\/(mumbai|la)\/(race|f2\.mtm|test\.mtm))/.test(url)) throw new Error('outside');
     file = await open(target);
     const { size, mtime } = await file.stat(), data = url.startsWith('/data/');
     const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
@@ -83,7 +94,7 @@ if (error) { console.error('error:', error); process.exitCode = 1; }
 const median = a => { a = [...a].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
 for (const city of cities) for (const n of names) {
   const r = results.filter(r => r.name === n && r.view.startsWith(city));
-  if (r.length) console.log(city.padEnd(7), n.padEnd(20), `${r.length} views, median ${median(r.map(x => x.ms)).toFixed(0)} ms, ${(median(r.map(x => x.bytes)) / 1e3).toFixed(0)} KB, ${median(r.map(x => x.requests))} requests`,
+  if (r.length) console.log(city.padEnd(7), n.padEnd(20), `${r.length} views, median ${median(r.map(x => x.ms)).toFixed(0)} ms, ${(median(r.map(x => x.bytes + x.list)) / 1e3).toFixed(0)} KB with the list, ${median(r.map(x => x.requests))} requests`,
     n === 'ours' ? '' : `${(lists[`${city} ${n}`].stored / 1e6).toFixed(0)} MB stored`);
 }
 process.exit();

@@ -3,6 +3,7 @@
 A piece is one place for one period. It has three groups of bytes:
   meta    for each row: flags, id, number of its tag text, times. Ids and times are steps from the row before
   tags    each different tag text once. First the lists of keys, then all values of one key together
+          Common texts are replaced by two characters that point into one word list for the whole file
   shapes  each shape once. A point is a whole number of 1e-7 degree, stored as a step from the point before
 Whole numbers are varints: 7 bits per byte, the 8th bit says that more follows. A signed number is zigzag.
 The first byte of a piece is 1 (all in one ZSTD frame) or 3 (one frame per group), whichever is smaller.
@@ -17,6 +18,24 @@ DAY = 86400
 WAY, DIARY, SAME = 1, 2, 4  # flags. SAME: the shape is that of the row before
 RAW = "\2"  # the "key" of a tag text that is stored as it is
 KEEP = 0  # the kind of a shape that is stored as WKB
+
+
+LEADS, SECONDS = range(3, 8), range(8, 128)  # a word is one of 5 x 120 pairs of characters that no text has
+PAIRS = [chr(a) + chr(b) for a in LEADS for b in SECONDS]
+
+
+def words(tags, limit, group=40):
+    """The word list: key lists and values that save the most bytes. tags: a sample of tag texts, neighbours together."""
+    save = {}
+    for k in range(0, len(tags), group):
+        got = set()
+        for keys, values in texts(tags[k:k + group]):
+            if keys != (RAW,):
+                got.add("\1".join(keys))
+                got.update(values)
+        for w in got:  # inside one cell ZSTD removes repeats, so a word counts once per cell
+            save[w] = save.get(w, 0) + len(w.encode()) - 2
+    return [w for w in sorted(save, key=lambda w: (-save[w], w)) if len(w.encode()) > 3][:min(limit, len(PAIRS))]
 
 
 def varint(v):
@@ -55,7 +74,7 @@ def texts(tags):
             d = json.loads(s)
             ok = d and all(type(v) is str for v in d.values()) and json.dumps(d, separators=(",", ":"), ensure_ascii=False) == s
             joined = "".join(d) + "".join(d.values()) if ok else ""
-            ok = ok and not any(c in joined for c in "\0\1\2")
+            ok = ok and not any(c < " " for c in joined)
             got = seen[t] = (tuple(d), tuple(d.values())) if ok else ((RAW,), (s,))
         out.append(got)
     return out
@@ -64,7 +83,8 @@ def texts(tags):
 class Table:
     """The states of one part of the map, sorted by kind, id and start. Shapes are prepared once here."""
 
-    def __init__(self, way, ids, t0, t1, tags, geoms):
+    def __init__(self, way, ids, t0, t1, tags, geoms, words=()):
+        self.words = dict(zip(words, PAIRS))
         self.way, self.ids, self.t0, self.t1, self.geoms = way.astype("i8"), ids, t0, t1, geoms
         self.tags = texts(tags)
         n, number = len(ids), {}
@@ -128,12 +148,13 @@ class Table:
         times = np.unique(np.concatenate([u0, u1]))
         meta = [(self.way[i] * WAY + diary * DIARY + same * SAME).astype("u1").tobytes(), varint(zig(np.diff(self.ids[i], prepend=0)))[0],
                 varint(rows)[0], varint(np.diff(times, prepend=0))[0], varint(np.searchsorted(times, u0))[0], varint(np.searchsorted(times, u1))[0]]
-        kinds, which, cols = {}, [], {}
+        kinds, which, cols, w = {}, [], {}, self.words
         for keys, values in number:
             which.append(kinds.setdefault(keys, len(kinds)))
             for k, v in zip(keys, values):
                 cols.setdefault(k, []).append(v)
-        tags = [varint(which)[0], "\0".join("\1".join(k) for k in kinds).encode(), "\0".join("\1".join(v) for v in cols.values()).encode()]
+        tags = [varint(which)[0], "\0".join(w.get("\1".join(k), "\1".join(k)) for k in kinds).encode(),
+                "\0".join("\1".join(w.get(x, x) for x in v) for v in cols.values()).encode()]
         s = shape[~same]
         real = s[self.ok[s]]
         first = zig(np.diff(self.first[real], axis=0, prepend=np.zeros((1, 2), "i8")))

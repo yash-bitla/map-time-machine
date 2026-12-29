@@ -5,7 +5,7 @@
 """Build one map file in format 2. The steps are those of stage2/build.py, the pieces are packed by pack.py.
 
 Usage: uv run stage3/build.py out.mtm data/la/states.parquet [more.parquet ...]
-       LAM=6e-6 BLOCK=150000 CELL=6000 FAN=1 WORKERS=8 PART=150000    (see main for the defaults)
+       LAM=2e-5 BLOCK=150000 CELL=6000 FAN=1 WORKERS=8 PART=150000    (see main for the defaults)
 """
 import importlib.util
 import os
@@ -110,13 +110,13 @@ def pieces(name, cfg, region):
     new = np.r_[True, np.diff(W["thing"]) != 0]
     dg = np.array([True] + [a != b for a, b in zip(geoms[1:], geoms)]) | new
     W["new"], W["more"] = (.31 * g + .09 * s + 3).astype("f4"), (np.where(dg, .12 * g, 0) + .02 * s + 7).astype("f4")
-    table = pack.Table(W["way"], W["id"], W["t0"], W["t1"], tags, geoms)
+    table = pack.Table(W["way"], W["id"], W["t0"], W["t1"], tags, geoms, cfg["words"])
     if region is None:
         return large(name, table)
     comp, blocks = zstandard.ZstdCompressor(level=19, write_checksum=False), []
     with open(name + ".bin", "wb") as f:
         for i, (x0, y0, x1, y1) in cut(np.arange(len(o)), cfg["block"], False, region):
-            cells = [j for j, _ in cut(i, cfg["cell"], True)]
+            cells = near([j for j, _ in cut(i, cfg["cell"], True)])
             days = periods(i, len(cells), cfg)
             size = np.zeros((len(days), len(cells)), "i8")
             at = f.tell()
@@ -173,11 +173,26 @@ def large(name, table):
                 stack += two[::-1]
                 continue
             th, at = W["thing"][i], f.tell()
-            cells = np.split(i, np.flatnonzero(np.diff(th)) + 1)
+            cells = near(np.split(i, np.flatnonzero(np.diff(th)) + 1))
             blobs = [table.encode(j, a, b, comp) for j in cells]
             f.write(b"".join(blobs))
             blocks.append(dict(box=ours.box(i), cells=np.array([ours.box(j) for j in cells]), days=[], len=np.array([[len(x) for x in blobs]]), at=at, d0=a, d1=b, wide=True))
     return blocks
+
+
+def near(cells):
+    """Order cells so that neighbours on the map are neighbours in the file: halve them again and again."""
+    c, out, stack = np.array([ours.box(j) for j in cells]), [], [np.arange(len(cells))]
+    x, y = c[:, 0] + c[:, 2], c[:, 1] + c[:, 3]
+    while stack:
+        k = stack.pop()
+        if len(k) < 3:
+            out += k.tolist()
+            continue
+        v = x if np.ptp(x[k]) > np.ptp(y[k]) else y
+        k = k[np.argsort(v[k], kind="stable")]
+        stack += [k[len(k) // 2:], k[:len(k) // 2]]
+    return [cells[k] for k in out]
 
 
 def cut(i, fixed, size, region=None):
@@ -256,14 +271,26 @@ def periods(i, cells, cfg):
     return out
 
 
-def join(out, names, parts, fans):
+def sample(files, limit, n=400):
+    """The word list, from n groups of 200 neighbours. A table is in the order of the ids, and near ids are often near places."""
+    rng, tags = np.random.default_rng(1), []
+    for f in files:
+        f = one.pq.ParquetFile(f)
+        for g in rng.permutation(f.num_row_groups)[:40]:
+            t = f.read_row_group(int(g), columns=["tags"])["tags"]
+            for a in rng.integers(0, max(1, len(t) - 200), n // min(40, f.num_row_groups)):
+                tags += [x.encode() for x in t.slice(int(a), 200).to_pylist()]
+    return pack.words(tags, limit)
+
+
+def join(out, names, parts, fans, words):
     blocks = [b | dict(file=k) for k, part in enumerate(parts) for b in part]
     p = dict(zip(("x0", "y0", "x1", "y1", "d0", "d1"), np.array([(*b["box"], b["d0"], b["d1"]) for b in blocks]).T))
     ky = 1 / 111.32
     units = [fans[0] * fans[1] ** k for k in range(4)]
     o = index.order(p, units, ky / np.cos(np.radians(float(np.median(p["y0"])))), ky)
     blocks = [blocks[k] for k in o.tolist()]
-    head, nodes, sizes = index.index(blocks, fans, zstandard.ZstdCompressor(level=19, write_checksum=False))
+    head, nodes, sizes = index.index(blocks, fans, words, zstandard.ZstdCompressor(level=19, write_checksum=False))
     files = [open(x + ".bin", "rb") for x in names]
     with open(out, "wb") as f:
         f.write(head)
@@ -273,16 +300,17 @@ def join(out, names, parts, fans):
     for f in files:
         f.close()
     return dict(blocks=len(blocks), cells=sum(len(b["cells"]) for b in blocks), pieces=sum(int((b["len"] > 0).sum()) for b in blocks),
-                periods=float(np.median([len(b["len"]) for b in blocks])), stored=os.path.getsize(out), index=len(head), root=sizes[0], nodes=nodes)
+                periods=float(np.median([len(b["len"]) for b in blocks])), stored=os.path.getsize(out), index=len(head), root=index.listed(head), nodes=nodes)
 
 
 def main(out, *files):
     env = lambda k, v: type(v)(os.environ.get(k, v))
-    cfg = dict(lam=env("LAM", 6e-6), block=env("BLOCK", 150000), cell=env("CELL", 6000), idx=env("IDX", 4.), frame=env("FRAME", 60), entry=env("ENTRY", 300), root=env("ROOTCOST", 10), years=0, fixed=0)
+    cfg = dict(lam=env("LAM", 2e-5), block=env("BLOCK", 150000), cell=env("CELL", 6000), idx=env("IDX", 1.5), frame=env("FRAME", 60), entry=env("ENTRY", 300), root=env("ROOTCOST", 10), years=0, fixed=0)
     fan = [env("FAN", 1), env("ROOT", 800)]
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, min(hard, 8192)), hard))
     began = time.time()
+    cfg["words"] = sample(files, env("WORDS", 200))
     tmp = tempfile.mkdtemp(dir=pathlib.Path(out).resolve().parent)
     try:
         trees, n = one.plan(files, env("PART", 150000))
@@ -292,11 +320,11 @@ def main(out, *files):
         names.sort(key=lambda n: -os.path.getsize(n + ".part"))
         with ProcessPoolExecutor(env("WORKERS", 8), get_context("spawn"), max_tasks_per_child=8) as pool:
             parts = list(pool.map(pieces, names, [cfg] * len(names), [place.get(int(os.path.basename(n))) for n in names]))
-        facts = join(out, names, parts, fan)
+        facts = join(out, names, parts, fan, cfg.pop("words"))
     finally:
         shutil.rmtree(tmp)
     print(f"{out}: {rows} states, {facts['blocks']} blocks with {facts['cells']} cells and {facts['periods']:.0f} periods (median), {facts['pieces']} pieces, {facts['stored']/1e6:.0f} MB, "
-          f"index {facts['index']/1e6:.2f} MB (nodes per level {facts['nodes']}, root {facts['root']} bytes), {time.time()-began:.0f} s, {cfg} fan {fan}", flush=True)
+          f"index {facts['index']/1e6:.2f} MB (nodes per level {facts['nodes']}, list {facts['root']} bytes), {time.time()-began:.0f} s, {cfg} fan {fan}", flush=True)
 
 
 if __name__ == "__main__":

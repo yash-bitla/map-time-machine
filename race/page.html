@@ -40,9 +40,11 @@ try {
       const list = plan.lists[v.city + ' ' + name], at = list?.at;
       const d = name.startsWith('duck') ? await newDuck() : null;
       for (const f of d ? list.files : []) await d.db.registerFileURL(f.file, location.origin + at + f.file, duckdb.DuckDBDataProtocol.HTTP, false);
+      const how = /^(new|cold)/.test(name) ? { list: name.startsWith('new') ? Uint8Array.from(atob(list.list), c => c.charCodeAt(0)) : null, first: 8192, gap: list.gap, hole: list.hole, most: 6 } : null;
       await send('/begin');
       const t0 = performance.now();
       const { rows } = d ? await duck(d.con, f => f, list, v)
+        : how ? await ours(httpRange(at), v, how)
         : name === 'ours' ? await ours(httpRange(`/data/${v.city}/test.mtm`), v)
         : await tiles(f => httpRange(at + f), list, v);
       const ms = performance.now() - t0;

@@ -1,4 +1,4 @@
 {
-  "mumbai": { "one": "tiles_16_0", "periods": "tiles_15_8", "duck": "duck_512_2.8" },
-  "la": { "one": "tiles_16_0", "periods": "tiles_15_8", "duck": "duck_1024_2.8" }
+  "mumbai": {"one": "tiles_16_0", "periods": "tiles_15_8", "duck": "duck_512_2.8", "new": {"file": "f2.mtm", "gap": 512, "hole": 8192}},
+  "la": {"one": "tiles_16_0", "periods": "tiles_15_8", "duck": "duck_1024_2.8", "new": {"file": "f2.mtm", "gap": 512, "hole": 8192}}
 }

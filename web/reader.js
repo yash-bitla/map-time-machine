@@ -68,7 +68,7 @@ function decodePiece(raw, d0) {
 }
 
 // Format 2, see stage3/pack.py.
-function decodePiece2(buf, d0) {
+function decodePiece2(buf, d0, words) {
   let raw, p;
   const num = () => { let v = 0, m = 1, b; do { b = raw[p++]; v += (b & 127) * m; m *= 128; } while (b > 127); return v; };
   const signed = () => { const z = num(); return z % 2 ? -(z + 1) / 2 : z / 2; };
@@ -101,9 +101,11 @@ function decodePiece2(buf, d0) {
   const t0 = list(at[4], k, num), t1 = list(at[5], k, num);
 
   const [, , ta] = open(groups[1], 3), utf = new TextDecoder();
-  const kinds = utf.decode(raw.subarray(ta[1], ta[2])).split('\x00').map(x => x.split('\x01'));
+  // Two characters, 3-7 and 8-127, point to a word.
+  const text2 = (a, b) => utf.decode(raw.subarray(a, b)).replace(/[\x03-\x07][\x08-\x7f]/g, w => words[(w.charCodeAt(0) - 3) * 120 + w.charCodeAt(1) - 8]);
+  const kinds = text2(ta[1], ta[2]).split('\x00').map(x => x.split('\x01'));
   const which = list(ta[0], text.reduce((a, b) => Math.max(a, b), 0) + 1, num);
-  const values = utf.decode(raw.subarray(ta[2], ta[3])).split('\x00').map(x => x.split('\x01'));
+  const values = text2(ta[2], ta[3]).split('\x00').map(x => x.split('\x01'));
   const col = new Map(), next = values.map(() => 0);
   for (const w of which) for (const key of kinds[w]) if (!col.has(key)) col.set(key, col.size);
   const pairs = which.map(w => kinds[w].map(key => { const c = col.get(key); return [key, values[c][next[c]++]]; }));
@@ -189,11 +191,21 @@ export function merge(ranges, gap) {
   return out;
 }
 
+// Join the ranges with the smallest holes until at most `most` requests are left. Never fill a hole larger than `hole`.
+export function limit(ranges, gap, most, hole) {
+  let out = merge(ranges, gap);
+  if (out.length <= most) return out;
+  const holes = out.slice(1).map((r, i) => r[0] - out[i][1]).filter(h => h <= hole).sort((a, b) => a - b);
+  const size = holes[Math.min(out.length - most, holes.length) - 1];
+  return size === undefined ? out : merge(ranges, size);
+}
+
 export class Reader {
   // fetchRange(start, end) gives a Uint8Array of [start, end). keep: how many pieces stay in memory.
   // first: bytes of the first request. If the root node of the index fits, it needs no request of its own.
-  constructor(fetchRange, { gap = 0, keep = 4000, first = 512 } = {}) {
-    Object.assign(this, { fetchRange, gap, keep, first, nodes: new Map(), pieces: new Map() });
+  constructor(fetchRange, { gap = 0, keep = 4000, first = 512, most = Infinity, hole = 0, list = null } = {}) {
+    // most, hole: see limit(). list: the first bytes of the file (header and root), if the page already has them.
+    Object.assign(this, { fetchRange, gap, keep, first, most, hole, list, nodes: new Map(), pieces: new Map() });
     this.total = { bytes: 0, requests: 0 };
     this.log = []; // one entry per round trip: [[bytes of each request], ...]
   }
@@ -201,7 +213,7 @@ export class Reader {
   async load(ranges, cache, decode) {
     const need = ranges.filter(r => !cache.has(r.at));
     if (!need.length) return;
-    const jobs = merge(need, this.gap);
+    const jobs = limit(need, this.gap, this.most, this.hole);
     this.log.push(jobs.map(j => j[1] - j[0]));
     await Promise.all(jobs.map(async ([a, b, members]) => {
       const buf = await this.fetchRange(a, b);
@@ -214,14 +226,20 @@ export class Reader {
   open() {
     this.ready ??= (async () => {
       // In format 1 the root node has at most 16 entries, so the first 512 bytes hold the header and the root.
-      const buf = await this.fetchRange(0, this.first), dv = new DataView(buf.buffer, buf.byteOffset);
-      this.log.push([buf.length]); this.total.bytes += buf.length; this.total.requests++;
+      const buf = this.list ?? await this.fetchRange(0, this.first), dv = new DataView(buf.buffer, buf.byteOffset);
+      if (!this.list) { this.log.push([buf.length]); this.total.bytes += buf.length; this.total.requests++; }
       const magic = String.fromCharCode(...buf.subarray(0, 4));
-      const head = { MTM1: 80, MTM2: 104, MTM3: 80 }[magic]; // room for 5 or 8 index levels
+      let head = { MTM1: 80, MTM2: 104, MTM3: 80 }[magic]; // room for 5 or 8 index levels
       this.second = magic > 'MTM2';
       if (!head) throw new Error('not an MTM file');
       this.box = [8, 16, 24, 32].map(p => dv.getFloat64(p, true));
       this.levels = Array.from({ length: (head - 40) / 8 }, (_, i) => Number(dv.getBigUint64(40 + i * 8, true))).filter(Boolean);
+      if (this.second) { // the last number is the size of the word list, which is between the header and the root
+        const size = Number(dv.getBigUint64(72, true));
+        this.levels = [40, 48, 56, 64].map(p => Number(dv.getBigUint64(p, true))).filter(Boolean);
+        this.words = new TextDecoder().decode(decompress(buf.subarray(80, 80 + size))).split('\x00');
+        head += size;
+      }
       this.piecesAt = head + this.levels.reduce((a, b) => a + b, 0);
       this.root = { at: head, len: dv.getUint32(4, true), box: this.box };
       if (head + this.root.len <= buf.length) this.nodes.set(head, this.node(decompress(buf.subarray(head, head + this.root.len))));
@@ -298,7 +316,7 @@ export class Reader {
   // Everything that is on the map in the box at second t.
   async view(box, t) {
     const want = await this.find(box, t);
-    await this.load(want, this.pieces, (buf, r) => this.second ? decodePiece2(buf, r.d0) : decodePiece(decompress(buf), r.d0));
+    await this.load(want, this.pieces, (buf, r) => this.second ? decodePiece2(buf, r.d0, this.words) : decodePiece(decompress(buf), r.d0));
     const [x0, y0, x1, y1] = box, rows = [], seen = new Set(); // format 2 has a thing twice if it crosses the border of two blocks
     for (const w of want) {
       const piece = this.pieces.get(w.at);

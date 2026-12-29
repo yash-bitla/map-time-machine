@@ -29,3 +29,17 @@ If we win only a part (for example, less time but more than 2/3 of the bytes), t
 ## Result of step 1, 2026-12-29: GO
 
 Median of floor / period tiles: **0.28** (limit 0.45). Median KB: Mumbai 12.2 against 41.7, Los Angeles 25.0 against 76.5. The script is `limit.py`.
+
+## Settings and conditions of the second race (2026-12-29, written before the new test views ran)
+
+Chosen on the 60 tuning views (`race/chosen.json`):
+
+- Mumbai: `WORDS=20 LAM=1e-5 CELL=8000`, the rest as the defaults of `build.py`. 240 MB.
+- Los Angeles: `WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000`. 1,525 MB.
+- Reader: join holes under 512 bytes, then the smallest holes up to 8 KB until at most 6 requests are left.
+
+**One condition is different from the first race: the page has a list from the start.** In the first race the rivals had their list of periods for free, and our reader had to load its own list (header, word list, root of the index) with one more trip. Now both sides have their list from the start, and **the bytes of both lists count** (ours as stored, theirs with gzip). To show the effect, the result also has `cold`: our reader without its list.
+
+On the tuning views our bytes are about 0.9 to 1.0 of the period tiles, so I expect to **fail** the limit of 2/3 and to pass the time limit. The limit does not change.
+
+New test views: `stage1/views.py <city> 303 0 views2.json`.

@@ -1,6 +1,8 @@
 """Format 2: header and index.
 
   header  80 bytes, as in format 1 (stage1/mtm.py): magic "MTM3", length of the root, box of everything, size of each level
+          (the last number is the size of the word list)
+  words   the word list of the tag texts, see pack.py
   nodes   a tree. An entry is a box (2 bytes per side, inside the box of the node), days and a length
   leaves  one entry per block. A block is one place with its own cells and its own periods:
           box, number of cells, number of periods. Then the box of each cell (1 byte per side, 2 for long things, inside
@@ -61,7 +63,12 @@ def zig(v):
     return ((v << 1) ^ (v >> 63)).astype("u4")
 
 
-def index(blocks, fans, comp):
+def listed(head):
+    """The bytes that a page has from the start: header, word list and root."""
+    return 80 + struct.unpack_from("<I", head, 4)[0] + struct.unpack_from("<Q", head, 72)[0]
+
+
+def index(blocks, fans, words, comp):
     """blocks, in tree order: dict(box, cells: array of boxes, days: starts of the periods after the first, len: [period, cell])."""
     p = dict(zip(BOX, np.array([b["box"] for b in blocks]).T))
     p |= {k: np.array([b[k] for b in blocks]) for k in DAYS}
@@ -111,6 +118,7 @@ def index(blocks, fans, comp):
         child = np.array([len(x) for x in blobs])
         packed.append(blobs)
     sizes = [sum(map(len, blobs)) for blobs in packed[::-1]]
-    assert len(sizes) <= 5
-    return struct.pack(mtm.HEAD, b"MTM3", sizes[0], *whole) + struct.pack("<5Q", *sizes, *[0] * (5 - len(sizes))) \
-        + b"".join(b"".join(x) for x in packed[::-1]), [len(x) for x in packed[::-1]], sizes
+    assert len(sizes) <= 4
+    text = comp.compress("\0".join(words).encode())
+    return struct.pack(mtm.HEAD, b"MTM3", sizes[0], *whole) + struct.pack("<5Q", *sizes, *[0] * (4 - len(sizes)), len(text)) \
+        + text + b"".join(b"".join(x) for x in packed[::-1]), [len(x) for x in packed[::-1]], sizes

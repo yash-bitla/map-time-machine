@@ -81,7 +81,7 @@ Next time I will race the boring rival first. I built and tuned a whole format b
 
 I tested two cities, on my own computer, with a simulated network. A real host will give other times. In the second race, my new format and the period tiles both had a short list of their contents before the clock started. The bytes of those lists count, but the trip to fetch them does not. Without its list, my format takes 284 ms and falls behind the tiles.
 
-The map leaves out things made of several parts, such as some lakes and large rivers, and it does not color the sea.
+The map leaves out things made of several parts, such as some lakes and large rivers. On some early dates the coastline has gaps, and there the page leaves the sea without color.
 
 I used AI agents to write the code and run the tests. I set each pass mark before its result existed, and the misses are in the repository next to the wins.
 

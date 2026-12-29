@@ -5,7 +5,7 @@
 """Build one map file in format 2. The steps are those of stage2/build.py, the pieces are packed by pack.py.
 
 Usage: uv run stage3/build.py out.mtm data/la/states.parquet [more.parquet ...]
-       LAM=6e-6 BLOCK=100000 CELL=3000 FAN=1 WORKERS=8 PART=150000    (see main for the defaults)
+       LAM=6e-6 BLOCK=150000 CELL=6000 FAN=1 WORKERS=8 PART=150000    (see main for the defaults)
 """
 import importlib.util
 import os
@@ -32,7 +32,7 @@ import mtm
 import ours
 import pack
 
-one.SIZES = [float(v) for v in os.environ.get("SIZES", ".02").split(",")]  # degrees. Larger things get blocks of their own
+one.SIZES = [float(v) for v in os.environ.get("SIZES", ".03").split(",")]  # degrees. Larger things get blocks of their own
 
 
 INF = float("inf")
@@ -278,7 +278,7 @@ def join(out, names, parts, fans):
 
 def main(out, *files):
     env = lambda k, v: type(v)(os.environ.get(k, v))
-    cfg = dict(lam=env("LAM", 6e-6), block=env("BLOCK", 100000), cell=env("CELL", 3000), idx=env("IDX", 4.), frame=env("FRAME", 60), entry=env("ENTRY", 300), root=env("ROOTCOST", 10), years=0, fixed=0)
+    cfg = dict(lam=env("LAM", 6e-6), block=env("BLOCK", 150000), cell=env("CELL", 6000), idx=env("IDX", 4.), frame=env("FRAME", 60), entry=env("ENTRY", 300), root=env("ROOTCOST", 10), years=0, fixed=0)
     fan = [env("FAN", 1), env("ROOT", 800)]
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, min(hard, 8192)), hard))

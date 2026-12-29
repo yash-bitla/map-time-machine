@@ -25,3 +25,7 @@ The rule of the first race stays the same: at most 2/3 of the bytes of each riva
 - Our answers must be exact, bit for bit, as before.
 
 If we win only a part (for example, less time but more than 2/3 of the bytes), the result is "not won", and the README says which part.
+
+## Result of step 1, 2026-12-29: GO
+
+Median of floor / period tiles: **0.28** (limit 0.45). Median KB: Mumbai 12.2 against 41.7, Los Angeles 25.0 against 76.5. The script is `limit.py`.

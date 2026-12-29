@@ -1,4 +1,6 @@
 import { Reader, httpRange, DAY } from './reader.js';
+import { seaOf } from './sea.js';
+import { HINT } from './hint.js';
 
 const FIRST = 13879, LAST = 20787; // 2008-01-01 to 2026-11-30, days since 1970
 // limits: the part of the map that the file holds, a little smaller than the box in stage1/fetch.py.
@@ -33,10 +35,11 @@ function kind(r) {
   if (g['building:part']) return {};
   if (r.type === 3 || r.type === 6) {
     if (g.natural === 'water' || g.natural === 'bay' || g.waterway === 'riverbank' || g.water || g.landuse === 'reservoir' || g.landuse === 'basin' || g.leisure === 'swimming_pool') return { area: 'water', z: 2 };
+    if (g.leisure === 'nature_reserve') return { area: 'park', z: 0 };
     if (GREEN.has(g.leisure) || GREEN.has(g.landuse) || GREEN.has(g.natural)) return { area: 'park', z: 1 };
     if (g.highway) return g.area === 'yes' || THIN.has(g.highway) ? { area: 'road', z: 2 } : { road: MAIN[g.highway.replace('_link', '')] || 3 };
     if (g.natural === 'coastline') return { line: 'water', w: 3 };
-    if (g.landuse || g.amenity || g.leisure || g.aeroway || g.man_made || g.tourism) return { area: 'area', z: 0 };
+    if (g.landuse || g.amenity || g.leisure || g.aeroway || g.man_made || g.tourism) return { area: 'area', z: (g.landuse || g.leisure === 'marina') && !g.man_made ? 0 : .5 };
     return {};
   }
   if (g.highway) return THIN.has(g.highway) ? { line: 'edge', w: 1.2, dash: true } : { road: MAIN[g.highway.replace('_link', '')] || 3 };
@@ -47,7 +50,7 @@ function kind(r) {
 }
 
 // ---------- drawing ----------
-function draw(canvas, rows, older) {
+function draw(canvas, rows, sea, older) {
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue('--' + n);
   const ratio = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
   canvas.width = W * ratio; canvas.height = H * ratio;
@@ -65,10 +68,15 @@ function draw(canvas, rows, older) {
   // Always the same order, so that labels do not depend on the order in the file.
   const all = [...rows].sort((a, b) => a.way - b.way || a.id - b.id).map(r => ({ r, k: kind(r), fresh: isNew(r), area: (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) }));
   // Things that belong on the map but have no style yet are not drawn, only counted.
+  // The sea covers land use and reserves (z 0), because a port or a reserve often includes water. All other things are above the sea.
+  let wet = !sea?.length;
+  const paintSea = () => { wet = true; trace({ parts: sea.map(s => s.ring) }); c.fillStyle = col('water'); c.fill('evenodd'); }; // islands are holes
   for (const a of all.filter(a => a.k.area).sort((a, b) => a.k.z - b.k.z || b.area - a.area)) {
+    if (!wet && a.k.z > 0) paintSea();
     trace(a.r); c.fillStyle = col(a.fresh && a.k.area === 'house' ? 'new' : a.k.area); c.fill('evenodd');
     if (a.k.area === 'house' || a.fresh) { c.strokeStyle = col(a.fresh ? 'new' : 'edge'); c.lineWidth = a.fresh ? 1.4 : .5; c.stroke(); }
   }
+  if (!wet) paintSea();
   for (const a of all) if (a.k.line) {
     trace(a.r); c.setLineDash(a.k.dash ? [4, 3] : []); c.strokeStyle = col(a.fresh ? 'new' : a.k.line); c.lineWidth = a.k.w * Math.max(.8, thick); c.stroke();
   }
@@ -119,12 +127,13 @@ function update() {
   return running ??= (async () => {
     while (dirty) {
       dirty = false;
-      const file = reader(), total = city().size, box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
+      const file = reader(), hint = HINT[state.city], total = city().size, box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
       try {
         const now = await file.view(box, day * DAY);
         const past = state.fresh ? await file.view(box, (day - 365) * DAY) : null;
         const newest = state.both ? await file.view(box, LAST * DAY) : null;
-        shown = { rows: now.rows, day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)), newest: newest?.rows };
+        const sea = (rows, day) => seaOf(rows, box, day, hint);
+        shown = { rows: now.rows, sea: sea(now.rows, day), newestSea: newest && sea(newest.rows, LAST), day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)), newest: newest?.rows };
         $('error').hidden = true;
       } catch (e) { $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue; }
       const b = file.total.bytes - bytes, n = file.total.requests - requests;
@@ -137,9 +146,9 @@ function update() {
   })();
 }
 function paint() {
-  draw($('mapA'), shown.rows, shown.older);
+  draw($('mapA'), shown.rows, shown.sea, shown.older);
   $('capA').textContent = say(shown.day);
-  if (state.both && shown.newest) { draw($('mapB'), shown.newest); $('capB').textContent = `${say(LAST)} (newest)`; }
+  if (state.both && shown.newest) { draw($('mapB'), shown.newest, shown.newestSea); $('capB').textContent = `${say(LAST)} (newest)`; }
 }
 
 // ---------- controls ----------

@@ -3,7 +3,10 @@ import { seaOf } from './sea.js';
 import { HINT } from './hint.js';
 import { LISTS } from './lists.js';
 
-const { start, end, host, cities: CITIES } = await (await fetch('cities.json')).json();
+const [{ start, end, host, open: OPEN, cities: CITIES }, COUNTS] = await Promise.all([
+  fetch('cities.json').then(r => r.json()),
+  fetch('counts.json').then(r => r.json()).catch(() => ({})), // made by counts.py. Without it, the timeline has no bars
+]);
 const FIRST = Date.parse(start) / 1000 / DAY, LAST = Date.parse(end) / 1000 / DAY - 1; // days since 1970
 // The page keeps a small distance from the edge of the data.
 for (const c of Object.values(CITIES)) c.limits = c.box.map((v, i) => v + (i < 2 ? .01 : -.01));
@@ -11,7 +14,7 @@ const DATA = location.hostname === 'localhost' ? 'data/' : host; // serve.mjs or
 const MIN_KM = .3, MAX_KM = 5, KY = 1 / 111.32;
 const $ = id => document.getElementById(id);
 const FIRST_CITY = Object.keys(CITIES)[0];
-const state = { city: FIRST_CITY, x: 0, y: 0, km: 2, day: 16071, fresh: false, both: false };
+const state = { city: FIRST_CITY, x: 0, y: 0, km: 2, day: 16071, fresh: false, split: .5 };
 const city = () => CITIES[state.city];
 // One reader for each city, made at the first visit. Gap, most and hole are the settings of the second race.
 // The page has the start of each file (lists.js), so the first view needs one trip less. See lists.mjs.
@@ -54,9 +57,9 @@ function kind(r) {
 }
 
 // ---------- drawing ----------
-function draw(canvas, rows, sea, older) {
+function draw(canvas, rows, sea, older) { // on a canvas that is not on the page, see paint()
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue('--' + n);
-  const ratio = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+  const ratio = devicePixelRatio || 1, W = $('view').clientWidth, H = $('view').clientHeight;
   canvas.width = W * ratio; canvas.height = H * ratio;
   const c = canvas.getContext('2d');
   c.scale(ratio, ratio);
@@ -89,7 +92,7 @@ function draw(canvas, rows, sea, older) {
   for (const a of roads) { trace(a.r); c.strokeStyle = col('edge'); c.lineWidth = a.k.road * thick + 1.4; c.stroke(); }
   for (const a of roads) { trace(a.r); c.strokeStyle = col(a.fresh ? 'new' : 'road'); c.lineWidth = a.k.road * thick; c.stroke(); }
   for (const a of all) if (a.k.point) {
-    if (a.k.point === 1 && state.km > 1.2 && !a.fresh) continue;
+    if (state.km > (a.k.point === 1 ? 1.2 : 1.7) && !a.fresh) continue; // too many dots hide the houses
     const [x, y] = a.r.parts[0];
     c.beginPath(); c.arc(X(x), Y(y), a.k.point === 2 ? 3 : 1.7, 0, 7); c.fillStyle = col(a.fresh ? 'new' : a.k.point === 2 ? 'place' : 'edge'); c.fill();
   }
@@ -99,7 +102,7 @@ function draw(canvas, rows, sea, older) {
   const rank = a => (a.k.road ? a.k.road * 1e-6 : a.r.type === 1 ? 1e-9 : a.area);
   for (const a of all.filter(a => (a.k.road || a.k.area || a.k.point === 2) && a.r.tags.name).sort((a, b) => rank(b) - rank(a))) {
     const name = a.r.tags['name:en'] || a.r.tags.name;
-    if (used.length >= 45) break;
+    if (used.length >= Math.min(24, W / 32)) break;
     if (names.has(name) || name.length > 40) continue;
     let x, y;
     if (a.k.road) { const p = a.r.parts[0], i = (p.length >> 2) * 2; x = X(p[i]); y = Y(p[i + 1]) + 4; }
@@ -112,9 +115,9 @@ function draw(canvas, rows, sea, older) {
 }
 
 // ---------- loading: one at a time, always the newest wish ----------
-let shown = null, dirty = false, running = null;
+let shown = null, newest = null, dirty = false, running = null;
 const viewBox = () => {
-  const w = state.km / 2 * kx(), h = state.km / 2 * KY * $('mapA').clientHeight / $('mapA').clientWidth;
+  const w = state.km / 2 * kx(), h = state.km / 2 * KY * $('view').clientHeight / $('view').clientWidth;
   return [state.x - w, state.y - h, state.x + w, state.y + h];
 };
 let addressTimer = 0;
@@ -123,8 +126,10 @@ function saveAddress() {
 }
 function update() {
   $('date').textContent = say(state.day); $('day').value = state.day;
-  // Within 100 m of a place, the menu names it. After a drag it does not, so the same place can be chosen again.
-  $('place').value = Object.entries(city().places).find(([, [x, y]]) => Math.hypot((x - state.x) / kx(), (y - state.y) / KY) < .1)?.[0] ?? '';
+  // Within 100 m of a place, its button is on.
+  const here = Object.entries(city().places).find(([, [x, y]]) => Math.hypot((x - state.x) / kx(), (y - state.y) / KY) < .1)?.[0];
+  for (const b of $('places').children) b.setAttribute('aria-pressed', b.textContent === here);
+  timeline();
   clearTimeout(addressTimer); addressTimer = setTimeout(saveAddress, 400); // Safari allows few changes
   if (shown) paint(); // move the old picture at once, then load
   dirty = true;
@@ -132,32 +137,82 @@ function update() {
     while (dirty) {
       dirty = false;
       const file = reader(), hint = HINT[state.city], box = viewBox(), day = state.day, { bytes, requests } = file.total, began = performance.now();
+      const slow = setTimeout(() => { $('wait').hidden = false; }, 300);
       try {
-        const now = await file.view(box, day * DAY);
-        const past = state.fresh ? await file.view(box, (day - 365) * DAY) : null;
-        const newest = state.both ? await file.view(box, LAST * DAY) : null;
-        const sea = (rows, day) => seaOf(rows, box, day, hint);
-        shown = { rows: now.rows, sea: sea(now.rows, day), newestSea: newest && sea(newest.rows, LAST), day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)), newest: newest?.rows };
+        const same = newest?.file === file && newest.box.join() === box.join();
+        // The newest map does not change with the date, so it loads only after a move.
+        const [now, late, past] = await Promise.all([file.view(box, day * DAY), same ? null : file.view(box, LAST * DAY), state.fresh ? file.view(box, (day - 365) * DAY) : null]);
+        if (late) newest = { file, box, rows: late.rows, sea: seaOf(late.rows, box, LAST, hint) };
+        shown = { rows: now.rows, sea: seaOf(now.rows, box, day, hint), day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)) };
         $('error').hidden = true;
       } catch (e) {
         if (e.changed) { // lists.js is older than the map file: load the start from the file
           for (const [id, c] of Object.entries(CITIES)) if (c.reader === file) { delete LISTS[id]; c.reader = null; }
           dirty = true; continue;
         }
-        $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue; }
+        $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue;
+      } finally { clearTimeout(slow); $('wait').hidden = true; }
       const b = file.total.bytes - bytes, n = file.total.requests - requests;
       paint();
-      $('count').textContent = `${shown.rows.length.toLocaleString('en')} things in this view`;
+      $('things').textContent = `${shown.rows.length.toLocaleString('en')} things in this view on the chosen date`;
       $('last').textContent = b ? `Last load: ${size(b)}, ${n} requests, ${Math.round(performance.now() - began)} ms` : 'Last load: 0 KB, all from memory';
-      $('sum').textContent = `Total: ${size(file.total.bytes)}${file.fetchRange.size ? ` of a ${Math.round(file.fetchRange.size / 1e6).toLocaleString('en')} MB file` : ''}`;
+      $('sum').textContent = `Loaded for ${city().name}: ${size(file.total.bytes)}${file.fetchRange.size ? ` of a ${Math.round(file.fetchRange.size / 1e6).toLocaleString('en')} MB file` : ''}`;
     }
     running = null;
   })();
 }
+const left = document.createElement('canvas'), right = document.createElement('canvas');
 function paint() {
-  draw($('mapA'), shown.rows, shown.sea, shown.older);
-  $('capA').textContent = say(shown.day);
-  if (state.both && shown.newest) { draw($('mapB'), shown.newest, shown.newestSea); $('capB').textContent = `${say(LAST)} (newest)`; }
+  draw(left, shown.rows, shown.sea, shown.older);
+  draw(right, newest.rows, newest.sea);
+  $('then').textContent = say(shown.day); $('now').textContent = say(LAST);
+  join();
+}
+// The two maps are ready pictures, so the line follows the finger at once.
+function join() {
+  const c = $('view'), W = c.width = left.width, H = c.height = left.height, x = Math.round(W * state.split), g = c.getContext('2d');
+  if (x > 0) g.drawImage(left, 0, 0, x, H, 0, 0, x, H);
+  if (x < W) g.drawImage(right, x, 0, W - x, H, x, 0, W - x, H);
+  $('split').style.left = `${state.split * 100}%`;
+  $('split').setAttribute('aria-valuenow', Math.round(state.split * 100));
+  $('then').style.opacity = state.split * c.clientWidth < 60 ? 0 : 1; $('now').style.opacity = (1 - state.split) * c.clientWidth < 60 ? 0 : 1;
+}
+function split(v) { state.split = clamp(v, 0, 1); if (shown) join(); }
+
+// ---------- timeline ----------
+const at0 = new Date(start), monthOf = day => { const d = new Date(day * DAY * 1000); return (d.getUTCFullYear() - at0.getUTCFullYear()) * 12 + d.getUTCMonth() - at0.getUTCMonth(); };
+const firstDay = month => Date.UTC(at0.getUTCFullYear(), at0.getUTCMonth() + month, 1) / 1000 / DAY;
+// The counts of the nearest place, or of the full city if no place is within 1 km.
+function counts() {
+  const all = COUNTS[state.city];
+  if (!all) return null;
+  const near = Object.entries(city().places).map(([name, [x, y]]) => [Math.hypot((x - state.x) / kx(), (y - state.y) / KY), name]).sort((a, b) => a[0] - b[0])[0];
+  const name = near?.[0] <= 1 && all.places[near[1]] ? near[1] : null, list = name ? all.places[name] : all.all;
+  let peak = 1;
+  for (let i = 2; i < list.length; i++) if (list[i] - list[i - 1] > list[peak] - list[peak - 1]) peak = i;
+  return { name, list, peak, plus: list[peak] - list[peak - 1] };
+}
+function timeline() {
+  const c = $('bars'), ratio = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'), css = getComputedStyle(document.documentElement), data = counts();
+  c.width = W * ratio; c.height = H * ratio; g.scale(ratio, ratio);
+  const inner = W - 14, X = day => 7 + (day - FIRST) / (LAST - FIRST) * inner; // the handle of the slider is 14 px wide
+  $('jump').hidden = !data?.name || data.plus < 20;
+  if (!data) { g.fillStyle = css.getPropertyValue('--bar'); g.fillRect(7, H / 2 - 2, inner, 4); $('count').textContent = ''; return; }
+  const { name, list, peak, plus } = data, most = Math.max(...list, 1), now = monthOf(state.day);
+  list.forEach((v, i) => {
+    const x = X(firstDay(i)), w = X(Math.min(LAST, firstDay(i + 1))) - x, h = Math.max(2, v / most * (H - 4));
+    g.fillStyle = css.getPropertyValue(i === peak && !$('jump').hidden ? '--new' : i <= now ? '--house' : '--bar');
+    g.fillRect(x, H - h, w + .3, h);
+  });
+  // A bar has the number at the end of its month. On the first day of a month, the end of the month before is right.
+  const i = state.day === firstDay(now) ? now - 1 : now, n = i < 0 ? 0 : list[i];
+  $('count').replaceChildren(Object.assign(document.createElement('b'), { textContent: n.toLocaleString('en') }), ` buildings ${name ? 'around' : 'in all of'} ${name || city().name}`);
+  $('jump').textContent = `Watch the biggest month: ${new Date(firstDay(peak) * DAY * 1000).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })} (+${plus.toLocaleString('en')})`;
+}
+for (let y = at0.getUTCFullYear(), stop = new Date(LAST * DAY * 1000).getUTCFullYear(); y <= stop; y += 3) {
+  const s = Object.assign(document.createElement('span'), { textContent: y }), part = Math.max(0, (Date.UTC(y, 0, 1) / 1000 / DAY - FIRST) / (LAST - FIRST));
+  s.style.left = `calc(7px + (100% - 14px) * ${part})`;
+  $('years').append(s);
 }
 
 // ---------- controls ----------
@@ -169,25 +224,28 @@ function move(x, y, km = state.km) {
   update();
 }
 const zoom = (f, at) => {
-  const c = $('mapA').getBoundingClientRect(), km = clamp(state.km * f, MIN_KM, MAX_KM), g = 1 - km / state.km;
+  const c = $('view').getBoundingClientRect(), km = clamp(state.km * f, MIN_KM, MAX_KM), g = 1 - km / state.km;
   const dx = at ? (at[0] - c.left) / c.width - .5 : 0, dy = at ? .5 - (at[1] - c.top) / c.height : 0;
   move(state.x + dx * state.km * kx() * g, state.y + dy * state.km * KY * c.height / c.width * g, km);
 };
-for (const [id, c] of Object.entries(CITIES)) $('city').add(new Option(c.name, id));
+const button = (text, onclick) => Object.assign(document.createElement('button'), { textContent: text, onclick });
+const cityButtons = Object.fromEntries(Object.entries(CITIES).map(([id, c]) => [id, button(c.name, () => { choose(id); go(Object.values(c.places)[0]); })]));
+$('cities').append(...Object.values(cityButtons));
 function choose(id) {
-  state.city = $('city').value = id;
-  $('place').replaceChildren(Object.assign(new Option('Choose a place', ''), { disabled: true, hidden: true }), ...Object.keys(city().places).map(n => new Option(n)));
+  state.city = id;
+  for (const [k, b] of Object.entries(cityButtons)) b.setAttribute('aria-pressed', k === id);
+  $('places').replaceChildren(...Object.entries(city().places).map(([name, at]) => button(name, () => go(at))));
 }
-$('city').onchange = e => { $('thing').hidden = true; choose(e.target.value); move(...Object.values(city().places)[0], 2); }; // the date stays
-$('place').onchange = e => { $('thing').hidden = true; move(...city().places[e.target.value], 2); };
+function go(at) { stop(); $('thing').hidden = true; move(...at, 2); did('place'); } // the date stays
 Object.assign($('day'), { min: FIRST, max: LAST });
 $('day').oninput = e => { stop(); state.day = +e.target.value; $('thing').hidden = true; update(); };
-$('fresh').onchange = e => { state.fresh = e.target.checked; $('freshnote').hidden = !state.fresh; update(); };
-$('both').onchange = e => { state.both = e.target.checked; $('figB').hidden = !state.both; update(); };
+$('day').onchange = () => did('time');
+$('fresh').onclick = () => { state.fresh = !state.fresh; $('fresh').setAttribute('aria-pressed', state.fresh); $('freshnote').hidden = !state.fresh; update(); };
 $('in').onclick = () => zoom(1 / 1.5); $('out').onclick = () => zoom(1.5);
 
 let playing = 0;
 function stop() { playing = 0; $('play').textContent = 'Play'; }
+const pause = ms => new Promise(r => setTimeout(r, ms));
 $('play').onclick = async () => {
   if (playing) return stop();
   const me = playing = Date.now();
@@ -198,9 +256,35 @@ $('play').onclick = async () => {
     await Promise.all([update(), new Promise(r => setTimeout(r, 110))]);
   }
   if (playing === me) stop();
+  did('time');
+};
+// Shows the first and the last day of the biggest month.
+$('jump').onclick = async () => {
+  stop();
+  const me = playing = Date.now(), { peak } = counts();
+  $('play').textContent = 'Pause'; $('thing').hidden = true;
+  if (state.split < .7) split(.7); // more room for the map that changes
+  state.day = firstDay(peak);
+  await update();
+  await pause(1100);
+  if (playing !== me) return;
+  state.day = Math.min(LAST, firstDay(peak + 1));
+  await update();
+  if (playing === me) stop();
+  did('time');
 };
 
-for (const canvas of [$('mapA'), $('mapB')]) {
+// The line between the two maps.
+$('split').onpointerdown = e => { $('split').setPointerCapture(e.pointerId); e.preventDefault(); $('split').focus({ focusVisible: false }); };
+$('split').onpointermove = e => { if (!$('split').hasPointerCapture(e.pointerId)) return; const c = $('view').getBoundingClientRect(); split((e.clientX - c.left) / c.width); };
+$('split').onpointerup = () => did('line');
+$('split').onkeydown = e => {
+  const v = { ArrowLeft: state.split - .05, ArrowRight: state.split + .05, Home: 0, End: 1 }[e.key];
+  if (v !== undefined) { e.preventDefault(); split(v); did('line'); }
+};
+
+{
+  const canvas = $('view');
   const fingers = new Map(); let travelled = 0;
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) travelled = 0; };
   canvas.onpointermove = e => {
@@ -218,28 +302,72 @@ for (const canvas of [$('mapA'), $('mapB')]) {
     const s = state.km / canvas.clientWidth;
     move(state.x - dx * s * kx(), state.y + dy * s * KY);
   };
-  canvas.onpointerup = e => { fingers.delete(e.pointerId); if (travelled < 4 && canvas.id === 'mapA') pick(e); };
+  canvas.onpointerup = e => { fingers.delete(e.pointerId); if (travelled < 4) pick(e); };
   canvas.onpointercancel = e => fingers.delete(e.pointerId);
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -60, 60) / 300), [e.clientX, e.clientY]); }, { passive: false });
 }
-$('mapA').onkeydown = e => {
+$('view').onkeydown = e => {
   const s = state.km / 6, go = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
   if (go) { e.preventDefault(); move(state.x + go[0] * kx(), state.y + go[1] * KY); }
   else if (e.key === '+' || e.key === '=') zoom(1 / 1.5);
   else if (e.key === '-') zoom(1.5);
 };
 
+// ---------- hints for the first visit ----------
+const HINTS = {
+  line: ['Drag this line', 'Left is the past. Right is the newest map.'],
+  time: ['Now travel in time', 'Click or drag the bars below. Tall bars mean more buildings on the map.'],
+  place: ['Go to another place', 'Choose one of the buttons above, or drag the map.'],
+};
+let step = null;
+const seen = v => { try { return v ? localStorage.setItem('hints', v) : localStorage.getItem('hints'); } catch { return null; } }; // private windows can refuse it
+function hint(name) {
+  step = name; $('hint').hidden = !name;
+  if (!name) return;
+  $('hint').dataset.step = name;
+  $('hint').querySelector('b').textContent = HINTS[name][0]; $('hint').querySelector('span').textContent = HINTS[name][1];
+}
+function did(name) { // the visitor did it, so the next hint comes
+  if (step !== name) return;
+  const all = Object.keys(HINTS), next = all[all.indexOf(name) + 1];
+  hint(next); if (!next) seen('done');
+}
+$('hint').querySelector('button').onclick = () => { hint(null); seen('done'); };
+$('help').onclick = () => { split(.5); $('thing').hidden = true; hint('line'); };
+$('about').onclick = () => $('info').showModal();
+$('info').onclick = e => { if (e.target === $('info') || e.target.className === 'close') $('info').close(); };
+
 // ---------- click on a thing ----------
+const ROADS = { motorway: 'Motorway', trunk: 'Main road', primary: 'Main road', secondary: 'Main road', tertiary: 'Road', residential: 'Street', living_street: 'Street', service: 'Service road',
+  footway: 'Footpath', path: 'Path', pedestrian: 'Pedestrian street', cycleway: 'Cycle path', steps: 'Steps', bus_stop: 'Bus stop', traffic_signals: 'Traffic lights', crossing: 'Crossing' };
+function plain(g) { // the kind of a thing in plain words
+  const word = v => { const t = v.replaceAll('_', ' '); return t[0].toUpperCase() + t.slice(1); };
+  if (g.highway) return ROADS[g.highway.replace('_link', '')] || 'Road';
+  for (const k of ['amenity', 'shop', 'tourism', 'leisure', 'historic', 'office', 'railway', 'natural', 'waterway', 'landuse']) if (g[k] && g[k] !== 'yes') return k === 'shop' ? `Shop: ${g[k].replaceAll('_', ' ')}` : word(g[k]);
+  return g.building ? 'Building' : g.place ? word(g.place) : 'Thing on the map';
+}
+// The first month in which the map file has this thing: a search by halves. It assumes that nobody deleted the thing and brought it back.
+async function since(file, r, x, y, day) {
+  const e = .15 * KY, box = [Math.max(r.box[0], x - e), Math.max(r.box[1], y - e), Math.min(r.box[2], x + e), Math.min(r.box[3], y + e)];
+  const has = async d => (await file.view(box, d * DAY)).rows.some(o => o.id === r.id && o.way === r.way);
+  let a = -1, b = monthOf(day); // not there at the start of month a, there on the day itself, in month b
+  while (b - a > 1) { const m = (a + b) >> 1; if (await has(firstDay(m))) b = m; else a = m; }
+  if (b === 0) return `${at0.getUTCFullYear()} or earlier`;
+  // It is there on the first day of month b, so it came in the month before, or it came in the month of the day itself.
+  const m = await has(firstDay(b)) ? b - 1 : b;
+  return new Date(firstDay(m) * DAY * 1000).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
 function pick(e) {
   if (!shown) return;
-  const c = $('mapA').getBoundingClientRect(), s = state.km / c.width; // km per pixel
+  const c = $('view').getBoundingClientRect(), s = state.km / c.width; // km per pixel
   const x = state.x + (e.clientX - c.left - c.width / 2) * s * kx(), y = state.y - (e.clientY - c.top - c.height / 2) * s * KY;
   const px = (dx, dy) => Math.hypot(dx / kx(), dy / KY) / s;
+  const old = (e.clientX - c.left) / c.width < state.split, day = old ? shown.day : LAST; // which of the two maps
   let best = null;
-  for (const r of shown.rows) {
+  for (const r of (old ? shown : newest).rows) {
     const k = kind(r);
     let score = Infinity;
-    if (k.point) { if (k.point === 1 && state.km > 1.2) continue; const d = px(r.parts[0][0] - x, r.parts[0][1] - y); if (d < 8) score = d / 100; }
+    if (k.point) { if (state.km > (k.point === 1 ? 1.2 : 1.7)) continue; const d = px(r.parts[0][0] - x, r.parts[0][1] - y); if (d < 8) score = d / 100; }
     else if (k.area) {
       let inside = false;
       for (const p of r.parts) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
@@ -259,8 +387,13 @@ function pick(e) {
   // Names and tags come from volunteers, so they enter the page as text and never as HTML.
   const { r } = best, el = (n, t) => Object.assign(document.createElement(n), { textContent: t }), list = document.createElement('dl');
   for (const [k, v] of Object.entries(r.tags)) list.append(el('dt', k), el('dd', v));
-  const link = Object.assign(el('a', 'Its history on openstreetmap.org'), { href: `https://www.openstreetmap.org/${r.way ? 'way' : 'node'}/${r.id}/history`, target: '_blank', rel: 'noopener' });
-  box.replaceChildren(el('b', r.tags['name:en'] || r.tags.name || (r.tags.building ? 'Building' : r.tags.highway ? 'Road' : 'No name')), el('div', `As mapped on ${say(shown.day)}`), list, link);
+  const link = Object.assign(el('a', 'All versions on openstreetmap.org'), { href: `https://www.openstreetmap.org/${r.way ? 'way' : 'node'}/${r.id}/history`, target: '_blank', rel: 'noopener' });
+  const name = r.tags['name:en'] || r.tags.name, first = el('p', 'On the map since …'), more = document.createElement('details');
+  more.append(el('summary', 'All details'), list, link);
+  const close = Object.assign(el('button', '×'), { className: 'close', onclick: () => { box.hidden = true; } });
+  close.setAttribute('aria-label', 'Close');
+  box.replaceChildren(close, el('b', name || plain(r.tags)), ...(name ? [el('div', plain(r.tags))] : []), first, more);
+  since(reader(), r, x, y, day).then(t => { first.textContent = `On the map since ${t}`; }, () => { first.remove(); });
 }
 
 // ---------- start ----------
@@ -270,8 +403,14 @@ if (link.length === 4 && [link[0], link[1], link[2], when].every(v => Number.isF
   choose(Object.keys(CITIES).reduce((a, b) => (far(CITIES[b]) < far(CITIES[a]) ? b : a))); // the nearest city
   state.day = clamp(Math.floor(when), FIRST, LAST); state.km = clamp(+link[2], MIN_KM, MAX_KM);
   move(+link[0], +link[1]);
-} else { choose(FIRST_CITY); move(...Object.values(city().places)[0]); }
+} else {
+  // "open" in cities.json is the first view: a city, a place and a date.
+  choose(CITIES[OPEN?.city] ? OPEN.city : FIRST_CITY);
+  if (OPEN) state.day = clamp(Date.parse(OPEN.date) / 1000 / DAY, FIRST, LAST);
+  move(...(city().places[OPEN?.place] ?? Object.values(city().places)[0]));
+}
+if (!seen()) hint('line');
 let area = ''; // the observer also fires once at the start, when nothing changed
-new ResizeObserver(() => { const now = `${$('maps').clientWidth}x${$('maps').clientHeight}`; if (area && area !== now) update(); area = now; }).observe($('maps'));
-matchMedia('(prefers-color-scheme: dark)').onchange = () => shown && paint();
-window.mtm = { reader, state, update, CITIES }; // for checks in the console
+new ResizeObserver(() => { const now = `${$('map').clientWidth}x${$('map').clientHeight}`; if (area && area !== now) update(); area = now; }).observe($('map'));
+matchMedia('(prefers-color-scheme: dark)').onchange = () => { timeline(); if (shown) paint(); };
+window.mtm = { reader, state, update, CITIES, counts, since }; // for checks in the console

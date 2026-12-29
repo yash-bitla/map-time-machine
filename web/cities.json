@@ -2,6 +2,7 @@
   "start": "2008-01-01",
   "end": "2026-12-01",
   "host": "https://maps.yashbitla.com/",
+  "open": { "city": "la", "place": "Venice", "date": "2016-04-01" },
   "cities": {
     "mumbai": {
       "name": "Mumbai", "box": [72.77, 18.89, 72.99, 19.27], "grid": [4, 7],

@@ -4,9 +4,9 @@ Choose a place and a date, and see [OpenStreetMap](https://www.openstreetmap.org
 
 **[Open the map](https://yashbitla.com/map-time-machine/)** (Mumbai and Los Angeles) · **[Read the blog post](https://yashbitla.com/blog/map-time-machine/)**
 
-![Bandra Kurla Complex in Mumbai, as mapped on 1 January 2011 and on 30 November 2026](docs/mumbai-2011-2026.jpg)
+[![Venice, Los Angeles, on one map with a line in the middle. Left, on 1 April 2016, most blocks are empty. Right, on 30 November 2026, buildings fill the blocks.](docs/blog/venice.jpg)](https://yashbitla.com/map-time-machine/)
 
-*Bandra Kurla Complex, Mumbai. Left: the map on 1 January 2011. Right: 30 November 2026. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), history from [ohsome](https://ohsome.org/copyrights).*
+*Venice, Los Angeles. Left of the line: the map on 1 April 2016. Right: 30 November 2026. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), history from [ohsome](https://ohsome.org/copyrights).*
 
 > The slider shows when volunteers **mapped** a thing, not when it was built. It does not show how a city grew.
 

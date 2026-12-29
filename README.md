@@ -81,7 +81,7 @@ Load time depends on round trips more than on bytes. So the browser reader also 
 | Requests | 53 | 28 |
 | Load time in a browser | 975 ms | 654 ms |
 
-The download and request rows use the 120 Mumbai test views. The load times use 24 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). They do not include the time to connect. On the [live page](https://yashbitla.com/map-time-machine/) it is slower: about 2 seconds for a typical view with format 2, measured from one computer (20 views in each city, 30 December 2026). One request took about 0.4 seconds there, not 0.06. The 45% result above is for exact pieces, without joined gaps.
+The download and request rows use the 120 Mumbai test views. The load times use 24 of them, on a local server that simulates 4G (60 ms per request, 20 Mbit/s). They do not include the time to connect. On the [live page](https://yashbitla.com/map-time-machine/) it is slower: about 2 seconds for a typical view with format 2, measured from one computer (20 views in each city, 30 December 2026). One request took about 0.4 seconds there, not 0.06. So the page has the start of each map file from the beginning ([`web/lists.js`](web/lists.js)). In 28 pairs of views on the live host, this saved about half a second (median). The 45% result above is for exact pieces, without joined gaps.
 
 ### Correctness
 
@@ -183,7 +183,8 @@ All cities and dates are in one file: [`web/cities.json`](web/cities.json). The 
    WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/pune/f2.mtm data/pune/states.parquet
    ```
 
-3. Start the page with `node web/serve.mjs`.
+3. Run `node web/lists.mjs`. It puts the start of each map file into the page, which saves one trip. The page also works without this step.
+4. Start the page with `node web/serve.mjs`.
 
 For a city at the sea, also add `"sea"`: a box a little larger than `box`, in which the coastline has no gap. Then run `node web/sea_hint.mjs`. Without it, only a view of open water has no color.
 
@@ -196,7 +197,7 @@ For a city at the sea, also add `"sea"`: a box a little larger than `box`, in wh
 The page needs no server program, only a host that supports byte ranges. The page itself fits on GitHub Pages. The map files are too large for it, so they need another host, for example Cloudflare R2.
 
 1. Upload each `data/<city>/f2.mtm` as `<city>.mtm`.
-2. Write the address of that host in `"host"` in `web/cities.json`.
+2. Write the address of that host in `"host"` in `web/cities.json`, and in the `preconnect` line of `web/index.html`. Run `node web/lists.mjs`.
 3. If the page and the files have different addresses, allow the page to read the files (CORS). For R2:
 
    ```json

@@ -11,7 +11,7 @@ Nobody built 5,700 houses in April. Volunteers had started to [import the city's
 
 ![Venice, Los Angeles, on two dates. On 1 January 2014 the map shows streets and a few buildings. On 30 November 2026 buildings fill the blocks.](/img/map-time-machine/la.jpg)
 
-I like this kind of history. OpenStreetMap keeps old versions of what its volunteers draw, so you can ask what the map looked like on any day. I built a page that does this for Los Angeles and Mumbai: pick a place, drag a slider, and the map goes back to 2008. It shows when people **mapped** a thing, which can be decades after someone built it.
+I like this kind of history. OpenStreetMap keeps old versions of what its volunteers draw, so you can ask what the map looked like on any day. I built [a page](https://github.com/yash-bitla/map-time-machine) that does this for Los Angeles and Mumbai: pick a place, drag a slider, and the map goes back to 2008. It shows when people **mapped** a thing, which can be decades after someone built it.
 
 ![Bandra Kurla Complex, Mumbai, on two dates. On 1 January 2011 the map shows the main roads. On 30 November 2026 it shows buildings, lanes and shops.](/img/map-time-machine/mumbai.jpg)
 
@@ -85,4 +85,4 @@ The map leaves out things made of several parts, such as some lakes and large ri
 
 I used AI agents to write the code and run the tests. I set each pass mark before its result existed, and the misses are in the repository next to the wins.
 
-TODO before publishing: link to the live page, and link to the code.
+The [code, the rules and all results](https://github.com/yash-bitla/map-time-machine) are on GitHub. You can also [build the map for your own city](https://github.com/yash-bitla/map-time-machine#make-your-own-data) with a free API key.

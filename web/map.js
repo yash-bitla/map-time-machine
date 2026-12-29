@@ -1,6 +1,7 @@
 import { Reader, httpRange, DAY } from './reader.js';
 import { seaOf } from './sea.js';
 import { HINT } from './hint.js';
+import { LISTS } from './lists.js';
 
 const { start, end, host, cities: CITIES } = await (await fetch('cities.json')).json();
 const FIRST = Date.parse(start) / 1000 / DAY, LAST = Date.parse(end) / 1000 / DAY - 1; // days since 1970
@@ -13,7 +14,15 @@ const FIRST_CITY = Object.keys(CITIES)[0];
 const state = { city: FIRST_CITY, x: 0, y: 0, km: 2, day: 16071, fresh: false, both: false };
 const city = () => CITIES[state.city];
 // One reader for each city, made at the first visit. Gap, most and hole are the settings of the second race.
-const reader = () => city().reader ??= new Reader(httpRange(`${DATA}${state.city}.mtm`), { first: 8192, gap: 512, most: 6, hole: 8192 });
+// The page has the start of each file (lists.js), so the first view needs one trip less. See lists.mjs.
+function reader() {
+  const c = city(), known = LISTS[state.city];
+  if (c.reader) return c.reader;
+  const list = known && Uint8Array.from(atob(known.start), x => x.charCodeAt(0));
+  c.reader = new Reader(httpRange(`${DATA}${state.city}.mtm`, known?.size), { first: 8192, gap: 512, most: 6, hole: 8192, list });
+  if (list) c.reader.total.bytes = list.length; // these bytes count too
+  return c.reader;
+}
 const kx = () => KY / Math.cos(state.y * Math.PI / 180);
 const say = day => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const size = b => (b < 1e6 ? `${(b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`);
@@ -130,7 +139,12 @@ function update() {
         const sea = (rows, day) => seaOf(rows, box, day, hint);
         shown = { rows: now.rows, sea: sea(now.rows, day), newestSea: newest && sea(newest.rows, LAST), day, older: past && new Set(past.rows.map(r => (r.way ? 'w' : 'n') + r.id)), newest: newest?.rows };
         $('error').hidden = true;
-      } catch (e) { $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue; }
+      } catch (e) {
+        if (e.changed) { // lists.js is older than the map file: load the start from the file
+          for (const [id, c] of Object.entries(CITIES)) if (c.reader === file) { delete LISTS[id]; c.reader = null; }
+          dirty = true; continue;
+        }
+        $('error').textContent = `Could not load this view: ${e.message}`; $('error').hidden = false; continue; }
       const b = file.total.bytes - bytes, n = file.total.requests - requests;
       paint();
       $('count').textContent = `${shown.rows.length.toLocaleString('en')} things in this view`;

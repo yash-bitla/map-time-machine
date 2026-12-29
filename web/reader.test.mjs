@@ -1,7 +1,7 @@
 // node --test web/reader.test.mjs    (needs data/<city>/test.mtm, f2.mtm, truth.json and truth2.json)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openSync, readSync, readFileSync } from 'node:fs';
+import { openSync, readSync, readFileSync, fstatSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { Reader, merge, limit } from './reader.js';
 
@@ -54,4 +54,18 @@ for (const file of ['test.mtm', 'f2.mtm']) test(`${file}: a second look at the s
   const before = reader.total.bytes;
   await reader.view(v.box, v.t / 1e6);
   assert.equal(reader.total.bytes, before);
+});
+
+test('the page has the right start of each map file', async () => {
+  const { LISTS } = await import('./lists.js');
+  for (const [city, { size, start }] of Object.entries(LISTS)) {
+    const fd = openSync(new URL(`../data/${city}/f2.mtm`, import.meta.url)), list = Buffer.from(start, 'base64'), same = Buffer.alloc(list.length);
+    readSync(fd, same, 0, same.length, 0);
+    assert.ok(same.equals(list));
+    assert.equal(fstatSync(fd).size, size);
+    const v = JSON.parse(readFileSync(new URL(`../data/${city}/truth2.json`, import.meta.url)))[0];
+    const reader = new Reader(fileRange(new URL(`../data/${city}/f2.mtm`, import.meta.url)), { gap: 512, most: 6, hole: 8192, list: new Uint8Array(list) });
+    assert.deepEqual((await reader.view(v.box, v.t / 1e6)).rows.map(sum).sort((a, b) => a - b), v.sums);
+    assert.equal(reader.log.length, 2); // two trips
+  }
 });

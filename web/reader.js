@@ -339,12 +339,14 @@ export class Reader {
   }
 }
 
-export function httpRange(url) {
+// expect: the size of the file that the caller knows. Another size means that the file changed.
+export function httpRange(url, expect = 0) {
   const range = async (a, b) => {
     // Without no-store, Chrome lets requests for the same file wait for each other. The reader has its own cache.
     const res = await fetch(url, { cache: 'no-store', headers: { Range: `bytes=${a}-${b - 1}` } });
     if (res.status !== 206) throw new Error(`the server must support byte ranges (status ${res.status})`);
     range.size = +res.headers.get('Content-Range')?.split('/')[1] || 0; // 0: another host does not show this header
+    if (expect && range.size && range.size !== expect) throw Object.assign(new Error('the map file changed'), { changed: true });
     return new Uint8Array(await res.arrayBuffer());
   };
   return range;

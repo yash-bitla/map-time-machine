@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map Time Machine</title>
+<!-- Open the connection to the map files early, and load all small files at the same time. The first address is "host" in cities.json. -->
+<link rel="preconnect" href="https://maps.yashbitla.com" crossorigin>
+<link rel="preload" href="cities.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="map.js"><link rel="modulepreload" href="reader.js"><link rel="modulepreload" href="sea.js">
+<link rel="modulepreload" href="hint.js"><link rel="modulepreload" href="lists.js"><link rel="modulepreload" href="vendor/fzstd.js">
 <style>
   :root {
     color-scheme: light dark;

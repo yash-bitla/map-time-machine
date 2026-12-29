@@ -250,7 +250,7 @@ uv run stage1/test_mtm.py
 
 - The page shows two cities only: Mumbai and Los Angeles.
 - Things made of several parts (relations) are missing. This includes some lakes and large rivers.
-- The sea has no color where the coastline of that day has a gap. This happens most in Los Angeles before 2012. OpenStreetMap has only coastlines, so `web/sea.js` computes the sea from them. For a view with no coastline it uses `web/hint.js`, a rough coast of today (made by `web/sea_hint.mjs`).
+- The sea has no color where the coastline of that day has a gap. This happens most in Los Angeles before 2013. OpenStreetMap has only coastlines, so `web/sea.js` computes the sea from them. For a view with no coastline it uses `web/hint.js`, a rough coast of today (made by `web/sea_hint.mjs`).
 - "Mapped in the last year" can mislead. If someone cut an old road in two, one part looks new.
 
 ## Closest existing work

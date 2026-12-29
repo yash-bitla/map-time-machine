@@ -158,7 +158,7 @@ To simulate the 4G network: `RTT=60 MBPS=20 node web/serve.mjs`
 
 All cities and dates are in one file: [`web/cities.json`](web/cities.json). The scripts and the page read it.
 
-**Add a city.** This example adds a small part of Pune. I tested these steps from the download to the map: about 90 seconds and 9 requests to the API for a 20 MB map file.
+**Add a city.** This example adds a small part of Pune. I tested these steps from the download to the map: about 90 seconds and 8 requests to the API for the download, and a 20 MB map file.
 
 1. Add an entry to `"cities"`. The first city in the file is the one that the page opens with.
 

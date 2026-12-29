@@ -155,9 +155,27 @@ To build a file from your own tables: `uv run stage2/build.py out.mtm table1.par
 
 </details>
 
+<details>
+<summary>Cut a region out of the full history file</summary>
+
+The full history file has 166.5 GB. The filter reads it once over the network and saves only one region. It needs [Go](https://go.dev). All bytes up to the relations (about 164 GB) still go through your connection, so a full run takes hours. If it stops, run the same command again and it continues.
+
+```bash
+cd stage2/history && go build -o ../../data/history/filter . && cd ../..
+data/history/filter filter -dir data/history/india -box=68.1,6.5,97.4,35.7
+data/history/filter edges -dir data/history/india       # far nodes of long ways
+uv run stage2/history.py data/history/india data/history/india.parquet
+uv run stage2/build.py data/history/india.mtm data/history/india.parquet
+```
+
+I have not done a full run yet. I tested the filter on 512 MB of real blocks from the file. All 36,478 ways and 140,035 nodes that I compared have exactly the same states as the ohsome API gives. The rule and the result are in `stage2/check_history.py`.
+
+</details>
+
 These tests need no data:
 
 ```bash
+(cd stage2/history && go test .)
 uv run stage1/test_clean.py
 uv run stage1/test_pqcost.py
 uv run stage1/test_mtm.py
@@ -180,6 +198,6 @@ I did a quick search on 28 December 2026. It was not a full review.
 
 ## Data and licenses
 
-Map data is © OpenStreetMap contributors. According to [ohsome](https://ohsome.org/copyrights), data from 12 September 2012 is under the ODbL 1.0, and older data is under CC-BY-SA 2.0. The scripts remove user names, user ids and changeset ids before they save anything.
+Map data is © OpenStreetMap contributors. According to [ohsome](https://ohsome.org/copyrights), data from 12 September 2012 is under the ODbL 1.0, and older data is under CC-BY-SA 2.0. The scripts never save user names or user ids. The filter for the full history file keeps changeset ids in its working files, because it needs them to build shapes. The tables and the map files do not have them.
 
 The page includes [fzstd](https://github.com/101arrowz/fzstd) (MIT license) to decompress ZSTD in the browser.

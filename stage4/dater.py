@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 N = int(os.environ.get("N", 256))  # the picture is compared at this size
 S = 1024 // N    # drawn this many times larger, for soft edges
 FIRST, LAST = 13879, 20787  # 1 January 2008 and 30 November 2026
-SET = {"clip": 40.0, "heat": 60.0}  # settings, chosen on the tuning pictures only
+SET = {"clip": 60.0, "heat": 8.0}  # settings, chosen on the tuning pictures only
 AREAS = ["residential", "commercial", "industrial", "retail", "military", "railway", "construction", "aeroway", "school", "green",
          "wood", "sand", "pitch", "parking", "water", "building"]
 LINES = {"stream": 1.2, "path": .8, "service": 1.6, "rail": 1.2, "runway": 8, "street": 2.8, "tertiary": 4.5, "secondary": 5, "primary": 5.5,

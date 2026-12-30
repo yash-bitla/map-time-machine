@@ -1,0 +1,118 @@
+commit d2da610
+test2 real_test2 median   50.4  mean  188.0  over a year 10  in window 66  of 100
+test2 clean_test2 median   28.5  mean   79.2  over a year 4  in window 78  of 100
+507 s
+median error 92.87638888888978 days, 175 s
+fixed median error 964.1 days
+area median error 1729.7 days
+place median error 249.9 days
+la_14_2808_6550_20130613212006.png                 15869.9 -> 15880  error     +10  window 105
+la_14_2806_6551_20130613212006.png                 15869.9 -> 15847  error     -23  window 462
+la_14_2813_6546_20141022022757.png                 16365.1 -> 16189  error    -176  window 240
+la_14_2813_6533_20141022023314.png                 16365.1 -> 16288  error     -77  window 405
+la_14_2805_6546_20141022190518.png                 16365.8 -> 16363  error      -3  window 118
+la_14_2805_6551_20141023192919.png                 16366.8 -> 16462  error     +95  window 159
+la_14_2803_6550_20141023171730.png                 16366.7 -> 16411  error     +44  window 75
+la_14_2813_6557_20141024163106.png                 16367.7 -> 16408  error     +40  window 185
+la_14_2812_6533_20141025160247.png                 16368.7 -> 16163  error    -206  window 540
+la_14_2810_6537_20150413142234.png                 16538.6 -> 16540  error      +1  window 5
+la_14_2803_6552_20150413145305.png                 16538.6 -> 17782  error   +1243  window 405
+la_14_2812_6547_20150413200914.png                 16538.8 -> 16309  error    -230  window 417
+la_14_2813_6547_20150414013354.png                 16539.1 -> 16453  error     -86  window 231
+la_15_5613_13109_20190827161645.png                18135.7 -> 18067  error     -69  window 129
+la_15_5597_13072_20190827205544.png                18135.9 -> 18103  error     -33  window 180
+la_15_5602_13067_20190828002622.png                18136.0 -> 18085  error     -51  window 117
+la_14_2807_6540_20190829195600.png                 18137.8 -> 18142  error      +4  window 18
+la_14_2806_6541_20190829195615.png                 18137.8 -> 18134  error      -4  window 19
+la_14_2807_6541_20190829195615.png                 18137.8 -> 18136  error      -2  window 22
+la_14_2809_6540_20190829195634.png                 18137.8 -> 18141  error      +3  window 16
+la_15_5591_13075_20200907180430.png                18512.8 -> 18487  error     -26  window 34
+la_15_5616_13094_20200915053351.png                18520.2 -> 18547  error     +27  window 2040
+la_15_5615_13095_20200915053358.png                18520.2 -> 18658  error    +138  window 146
+la_15_5594_13074_20201117224249.png                18583.9 -> 18415  error    -169  window 78
+la_15_5611_13078_20201209210126.png                18605.9 -> 18607  error      +1  window 17
+la_15_5607_13118_20201213125618.png                18609.5 -> 18718  error    +108  window 264
+la_15_5608_13116_20201213125621.png                18609.5 -> 18658  error     +48  window 102
+la_14_2806_6537_20210101191929.png                 18628.8 -> 18624  error      -5  window 15
+la_15_5609_13087_20210112021627.png                18639.1 -> 18616  error     -23  window 174
+la_15_5606_13073_20210112021648.png                18639.1 -> 19225  error    +586  window 12
+la_15_5610_13113_20210112021701.png                18639.1 -> 18811  error    +172  window 426
+la_15_5610_13099_20210328033054.png                18714.1 -> 17839  error    -875  window 498
+la_15_5612_13080_20210607210427.png                18785.9 -> 18880  error     +94  window 201
+la_15_5606_13074_20211006233829.png                18907.0 -> 18931  error     +24  window 82
+la_14_2805_6548_20220612202403.png                 19155.9 -> 19072  error     -84  window 327
+la_15_5617_13086_20220621103041.png                19164.4 -> 18862  error    -302  window 186
+la_15_5619_13077_20220727210200.png                19200.9 -> 19105  error     -96  window 141
+la_15_5611_13087_20220909042839.png                19244.2 -> 19336  error     +92  window 267
+la_15_5609_13098_20220909042839.png                19244.2 -> 19354  error    +110  window 810
+la_15_5611_13066_20220909042840.png                19244.2 -> 19423  error    +179  window 153
+la_15_5610_13104_20220909042842.png                19244.2 -> 19423  error    +179  window 165
+la_15_5620_13094_20230215045457.png                19403.2 -> 19516  error    +113  window 320
+la_15_5624_13068_20230408175833.png                19455.7 -> 18115  error   -1341  window 64
+la_15_5618_13075_20230528042131.png                19505.2 -> 19612  error    +107  window 201
+la_14_2804_6559_20230610035716.png                 19518.2 -> 19213  error    -305  window 495
+la_15_5614_13104_20230706173043.png                19544.7 -> 19894  error    +349  window 202
+la_15_5615_13077_20231013093458.png                19643.4 -> 19501  error    -142  window 16
+la_14_2799_6542_20240608173556.png                 19882.7 -> 20137  error    +254  window 88
+la_15_5622_13085_20240721091518.png                19925.4 -> 19963  error     +38  window 285
+la_14_2804_6544_20240814140255.png                 19949.6 -> 20044  error     +94  window 810
+la_14_2806_6546_20240816094653.png                 19951.4 -> 19972  error     +21  window 219
+la_14_2809_6543_20240909222909.png                 19975.9 -> 20194  error    +218  window 136
+la_14_2801_6536_20240916220036.png                 19982.9 -> 19942  error     -41  window 180
+la_15_5597_13088_20250116184423.png                20104.8 -> 20380  error    +275  window 630
+la_14_2806_6560_20250206050547.png                 20125.2 -> 20269  error    +144  window 774
+la_14_2812_6543_20250608021754.png                 20247.1 -> 20263  error     +16  window 99
+la_15_5628_13072_20250622155007.png                20261.7 -> 20371  error    +109  window 252
+la_15_5609_13106_20250717192144.png                20286.8 -> 20059  error    -228  window 402
+la_14_2808_6542_20251114104739.png                 20406.4 -> 20449  error     +43  window 132
+la_14_2793_6534_20260204234802.png                 20489.0 -> 20563  error     +74  window 315
+la_15_5614_13118_20260218024044.png                20502.1 -> 20263  error    -239  window 1260
+la_15_5593_13071_20260219202000.png                20503.8 -> 20575  error     +71  window 285
+la_15_5621_13086_20260515171423.png                20588.7 -> 20629  error     +40  window 108
+la_15_5598_13072_20261006173737.png                20732.7 -> 20683  error     -50  window 165
+la_14_2804_6539_20261123192319.png                 20780.8 -> 20662  error    -119  window 195
+mumbai_14_11506_7309_20150413123030.png            16538.5 -> 20775  error   +4236  window 58
+mumbai_14_11511_7308_20150413132826.png            16538.6 -> 16504  error     -35  window 117
+mumbai_14_11508_7304_20211110010850.png            18941.0 -> 18969  error     +28  window 69
+mumbai_14_11506_7307_20150413212827.png            16538.9 -> 16555  error     +16  window 87
+mumbai_14_11505_7313_20180414110509.png            17635.5 -> 17605  error     -30  window 106
+mumbai_15_23012_14628_20180414110634.png           17635.5 -> 17717  error     +82  window 192
+mumbai_15_23012_14630_20180414110647.png           17635.5 -> 17638  error      +3  window 135
+mumbai_15_23026_14615_20200606090758.png           18419.4 -> 17875  error    -544  window 38
+mumbai_14_11510_7306_20201211040040.png            18607.2 -> 18616  error      +9  window 136
+mumbai_14_11510_7309_20201211040040.png            18607.2 -> 18583  error     -24  window 75
+mumbai_14_11506_7311_20210826191933.png            18865.8 -> 18814  error     -52  window 103
+mumbai_14_11504_7303_20211109232102.png            18941.0 -> 19525  error    +584  window 169
+mumbai_14_11506_7305_20211109232251.png            18941.0 -> 18943  error      +2  window 48
+mumbai_14_11505_7310_20211226071223.png            18987.3 -> 19030  error     +43  window 210
+mumbai_14_11509_7311_20211226071415.png            18987.3 -> 17569  error   -1418  window 1962
+mumbai_14_11509_7307_20220106012401.png            18998.1 -> 18994  error      -4  window 27
+mumbai_15_23018_14613_20221004115822.png           19269.5 -> 19213  error     -56  window 95
+mumbai_15_23016_14598_20221004115823.png           19269.5 -> 19257  error     -12  window 60
+mumbai_15_23017_14618_20221004115824.png           19269.5 -> 19297  error     +28  window 54
+mumbai_14_11507_7299_20230130232501.png            19388.0 -> 18982  error    -406  window 151
+mumbai_14_11507_7301_20230529050213.png            19506.2 -> 19504  error      -2  window 2
+mumbai_14_11505_7301_20230529050213.png            19506.2 -> 19497  error      -9  window 18
+mumbai_14_11508_7305_20230728110812.png            19566.5 -> 19568  error      +2  window 31
+mumbai_15_23026_14602_20240405012247.png           19818.1 -> 19849  error     +31  window 129
+mumbai_14_11506_7310_20240725130129.png            19929.5 -> 19932  error      +2  window 6
+mumbai_14_11507_7306_20240804065034.png            19939.3 -> 19972  error     +33  window 63
+mumbai_14_11508_7310_20240923124743.png            19989.5 -> 20734  error    +744  window 74
+mumbai_14_11511_7304_20250314041111.png            20161.2 -> 20194  error     +33  window 153
+mumbai_14_11509_7303_20250314041111.png            20161.2 -> 20140  error     -21  window 105
+mumbai_15_23014_14622_20250606075302.png           20245.3 -> 20227  error     -18  window 69
+mumbai_15_23014_14618_20250704171351.png           20273.7 -> 20275  error      +1  window 5
+mumbai_15_23009_14627_20260102084203.png           20455.4 -> 20431  error     -24  window 234
+mumbai_14_11511_7309_20260104044446.png            20457.2 -> 20497  error     +40  window 73
+mumbai_15_23021_14617_20260104120630.png           20457.5 -> 20451  error      -7  window 16
+mumbai_15_23014_14625_20260611180527.png           20615.8 -> 20563  error     -53  window 141
+clean           100 pictures  median error   28.5  mean   79.2  within 90 days  81  over a year  4  in window  78  30 days too late 21  median window 136 days
+real            100 pictures  median error   50.4  mean  188.0  within 90 days  61  over a year 10  in window  66  30 days too late 37  median window 136 days
+real la          65 pictures  median error   91.8  mean  156.4  within 90 days  32  over a year  4  in window  41  30 days too late 28  median window 180 days
+real mumbai      35 pictures  median error   28.0  mean  246.7  within 90 days  29  over a year  6  in window  25  30 days too late  9  median window 75 days
+real zoom 14     53 pictures  median error   39.8  mean  215.8  within 90 days  37  over a year  6  in window  38  30 days too late 17  median window 117 days
+real zoom 15     47 pictures  median error   81.5  mean  156.7  within 90 days  24  over a year  4  in window  28  30 days too late 20  median window 153 days
+95% resampling range of the real median: [37.2, 83.9]
+first version   100 pictures  median error   90.2  mean  405.5  within 90 days  50  over a year 25  in window  46  30 days too late 43  median window 122 days
+simple baselines, median error: {'fixed': 964.1, 'area': 1729.7, 'place': 249.9}
+RESULT: BETWEEN (real 50.4, limit 60; over a year 10, limit 10; in window 66, limit 70 or more; clean 28.5, limit 30)

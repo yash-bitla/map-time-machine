@@ -2,7 +2,7 @@
 # requires-python = "==3.12.*"
 # dependencies = ["duckdb", "numpy", "pillow==13.0.0"]
 # ///
-"""Draw clean map pictures with secret dates. Usage: uv run stage4/clean.py tune|test
+"""Draw clean map pictures with secret dates. Usage: uv run stage4/clean.py tune|test|test2
 
 The colors, the widths and the drawing are not those of the dater: random colors, random widths, sometimes no small roads.
 """
@@ -60,7 +60,7 @@ def make(job):
 
 if __name__ == "__main__":
     name = sys.argv[1]
-    want, r = {"tune": (20, random.Random(71)), "test": (100, random.Random(72))}[name]
+    want, r = {"tune": (20, random.Random(71)), "test": (100, random.Random(72)), "test2": (100, random.Random(73))}[name]
     out = ROOT / "data" / "tiles" / f"clean_{name}"
     out.mkdir(parents=True, exist_ok=True)
     jobs = []
@@ -68,7 +68,7 @@ if __name__ == "__main__":
         city = ("la", "mumbai")[i % 2]
         xs, ys = inside(city, Z)
         x, y = r.choice(xs), r.choice(ys)
-        if (x + y) % 3 == 0 and name == "test" or (x + y) % 3 and name == "tune":
+        if (x + y) % 3 == 0 and name != "tune" or (x + y) % 3 and name == "tune":
             continue  # no place is in both sets
         jobs.append((city, x, y, r.randrange(FIRST, LAST + 1), r.random(), out / f"{i:04}.jpg"))
     with ProcessPoolExecutor(6) as pool:

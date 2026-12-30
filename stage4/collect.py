@@ -5,7 +5,9 @@
 
 Usage: uv run stage4/collect.py list     ask the archive (slow, run it again to retry failed questions)
        uv run stage4/collect.py pick     choose the tiles for tuning and for the test, by script
+       uv run stage4/collect.py pick2    choose 100 new tiles from other places for the second test
        uv run stage4/collect.py get      download them
+       uv run stage4/collect.py mend     replace the tiles of the second test that the archive lost, then run get again
 """
 import collections
 import json
@@ -69,9 +71,11 @@ if __name__ == "__main__" and sys.argv[1:] == ["list"]:
                 time.sleep(ask(*job))
     print(len(list((OUT / "cdx").glob("*.json"))), "of", len(jobs), "answered")
 
-if __name__ == "__main__" and sys.argv[1:] == ["pick"]:
-    # 40 from Los Angeles and 20 from Mumbai, one per place, years as even as possible. Nobody looks at a tile before this.
-    r = random.Random(2026)
+if __name__ == "__main__" and sys.argv[1:] in (["pick"], ["pick2"]):
+    # First test: 40 from Los Angeles and 20 from Mumbai, one per place, years as even as possible. Nobody looks at a tile before this.
+    second = sys.argv[1] == "pick2"
+    r = random.Random(2027 if second else 2026)
+    used = {str(t["place"]) for n in ("real_tune", "real_test") for t in json.loads((OUT / n / "truth.json").read_text())} if second else set()
     found = {c: {} for c in BOX}
     for file in sorted((OUT / "cdx").glob("*.json")):
         for url, when, digest, size in json.loads(file.read_text()):
@@ -80,13 +84,13 @@ if __name__ == "__main__" and sys.argv[1:] == ["pick"]:
                 continue  # a small file is almost empty: sea or hills
             z, x, y = map(int, m.groups())
             for c in BOX:
-                if x in inside(c, z)[0] and y in inside(c, z)[1]:
+                if x in inside(c, z)[0] and y in inside(c, z)[1] and str([x >> z - 14, y >> z - 14]) not in used:
                     found[c][digest] = {"city": c, "z": z, "x": x, "y": y, "url": url, "when": when, "place": [x >> z - 14, y >> z - 14]}
     for c, tiles in found.items():
         years = collections.Counter(t["when"][:4] for t in tiles.values())
         print(c, len(tiles), "different tiles,", len({str(t["place"]) for t in tiles.values()}), "places,", sorted(years.items()))
-    picked = {"real_tune": [], "real_test": []}
-    for c, want in (("la", 40), ("mumbai", 20)):
+    picked = {"real_test2": []} if second else {"real_tune": [], "real_test": []}
+    for c, want in (("la", 65), ("mumbai", 35)) if second else (("la", 40), ("mumbai", 20)):
         rest, got, per_year = [found[c][k] for k in sorted(found[c])], [], collections.Counter()
         r.shuffle(rest)
         while rest and len(got) < want:
@@ -97,7 +101,7 @@ if __name__ == "__main__" and sys.argv[1:] == ["pick"]:
             rest = [q for q in rest if q["place"] != t["place"]]
         got.sort(key=lambda t: t["when"])
         for i, t in enumerate(got):
-            picked["real_tune" if i % 3 == 1 else "real_test"].append(t)
+            picked["real_test2" if second else "real_tune" if i % 3 == 1 else "real_test"].append(t)
     for name, tiles in picked.items():
         (OUT / name).mkdir(exist_ok=True)
         for t in tiles:
@@ -107,7 +111,7 @@ if __name__ == "__main__" and sys.argv[1:] == ["pick"]:
         print(name, len(tiles), collections.Counter(t["city"] for t in tiles), sorted(collections.Counter(t["when"][:4] for t in tiles).items()))
 
 if __name__ == "__main__" and sys.argv[1:] == ["get"]:
-    for name in ("real_tune", "real_test"):
+    for name in ("real_tune", "real_test", "real_test2"):
         for t in json.loads((OUT / name / "truth.json").read_text()):
             file = OUT / name / t["file"]
             for wait in (20, 120, 600):
@@ -124,3 +128,27 @@ if __name__ == "__main__" and sys.argv[1:] == ["get"]:
                     print(t["file"], e, flush=True)
                     time.sleep(wait)
         print(name, len(list((OUT / name).glob("*.png"))), "files")
+
+if __name__ == "__main__" and sys.argv[1:] == ["mend"]:
+    # A picked tile can be gone from the archive. Put the next unused tile of the same city and the nearest year in its place.
+    file = OUT / "real_test2" / "truth.json"
+    tiles, r = json.loads(file.read_text()), random.Random(2028)
+    gone = [t for t in tiles if not (OUT / "real_test2" / t["file"]).exists()]
+    used = {str(t["place"]) for n in ("real_tune", "real_test", "real_test2") for t in json.loads((OUT / n / "truth.json").read_text())}
+    rest = []
+    for f in sorted((OUT / "cdx").glob("*.json")):
+        for url, when, digest, size in json.loads(f.read_text()):
+            m = re.search(r"/(\d+)/(\d+)/(\d+)\.png$", url)
+            if m and int(size) >= 8000 and when <= "20261130":
+                z, x, y = map(int, m.groups())
+                rest += [{"city": c, "z": z, "x": x, "y": y, "url": url, "when": when, "place": [x >> z - 14, y >> z - 14]}
+                         for c in BOX if x in inside(c, z)[0] and y in inside(c, z)[1]]
+    r.shuffle(rest)
+    for old in gone:
+        new = min((t for t in rest if t["city"] == old["city"] and str(t["place"]) not in used), key=lambda t: abs(int(t["when"][:4]) - int(old["when"][:4])))
+        used.add(str(new["place"]))
+        new["file"] = f'{new["city"]}_{new["z"]}_{new["x"]}_{new["y"]}_{new["when"]}.png'
+        new["day"] = datetime.strptime(new["when"], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).timestamp() / 86400
+        tiles[tiles.index(old)] = new
+        print(old["file"], "is gone, now", new["file"])
+    file.write_text(json.dumps(tiles, indent=1))

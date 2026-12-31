@@ -28,3 +28,5 @@ Baselines on the 40 real pictures, median error: one fixed date 1,284.2 days, bu
 - The dater knows the place. It was tested on tiles of openstreetmap.org in two cities only.
 
 The resampling and the count of late answers were added after the run. They do not change the result.
+
+**Correction of 2026-12-31:** 2 of the 40 save dates were wrong. With correct dates the median error is 39.8 days, not 63.7. See `RESULT2.md`.

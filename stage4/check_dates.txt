@@ -1,0 +1,18 @@
+  la_15_5617_13086_20220621103041.png is really the capture of 20210508050105
+  la_14_2799_6542_20240608173556.png is really the capture of 20250115041515
+  la_14_2806_6546_20240816094653.png is really the capture of 20240815150418
+  la_14_2809_6543_20240909222909.png is really the capture of 20250305102907
+  mumbai_14_11506_7309_20150413123030.png is really the capture of 20261218135534
+  mumbai_14_11507_7299_20230130232501.png is really the capture of 20211021204642
+  mumbai_14_11507_7306_20240804065034.png is really the capture of 20240819090243
+second version, recorded dates             median error   50.4  over a year 10  in window  66  30 days too late 37  of 100
+second version, correct dates              median error   43.5  over a year  8  in window  68  30 days too late 37  of 100
+first version, recorded dates              median error   90.2  over a year 25  in window  46  30 days too late 43  of 100
+first version, correct dates               median error   71.4  over a year 23  in window  49  30 days too late 41  of 100
+second version, correct dates, la          median error   83.9  over a year  4  in window  42  30 days too late 29  of 65
+second version, correct dates, mumbai      median error   27.5  over a year  4  in window  26  30 days too late  8  of 35
+  la_14_2803_6540_20240720064910.png is really the capture of 20230806102139
+  mumbai_14_11508_7308_20240804065034.png is really the capture of 20240720064931
+first test, recorded dates                 median error   63.7  over a year  8  in window  22  30 days too late 12  of 40
+first test, correct dates                  median error   39.8  over a year  8  in window  24  30 days too late 13  of 40
+pictures of the second test that the archive saved more than once without a change: 2

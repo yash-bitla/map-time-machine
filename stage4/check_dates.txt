@@ -16,3 +16,5 @@ second version, correct dates, mumbai      median error   27.5  over a year  4  
 first test, recorded dates                 median error   63.7  over a year  8  in window  22  30 days too late 12  of 40
 first test, correct dates                  median error   39.8  over a year  8  in window  24  30 days too late 13  of 40
 pictures of the second test that the archive saved more than once without a change: 2
+second version, correct dates: within 30 days 35  within 90 days 65  95% resampling range of the median [33.7, 71.2]
+simple baselines, correct dates, median error: {'fixed': 964.1, 'area': 1757.9, 'place': 223.3}

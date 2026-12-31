@@ -61,3 +61,9 @@ show("first test, recorded dates", [(a, t["day"]) for a, t in rows])
 show("first test, correct dates", [(a, fixed[t["file"]]) for a, t in rows])
 same = [t["file"] for t in second if len(by.get((listed[t["url"], t["when"]], t["url"].split("openstreetmap.org")[1]), ())) > 1]
 print("pictures of the second test that the archive saved more than once without a change:", len(same))
+e = np.array([abs(a[0] - days[t["file"]]) for a, t in new])
+m = np.median(np.random.default_rng(1).choice(e, (20000, len(e))), 1)
+print("second version, correct dates: within 30 days", int((e <= 30).sum()), " within 90 days", int((e <= 90).sum()),
+      " 95% resampling range of the median", np.percentile(m, [2.5, 97.5]).round(1).tolist())
+simple = json.loads((FOLDER / "real_test2_simple.json").read_text())
+print("simple baselines, correct dates, median error:", {k: round(float(np.median([abs(t[k] - days[t["file"]]) for t in simple])), 1) for k in ("fixed", "area", "place")})

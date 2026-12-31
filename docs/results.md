@@ -30,7 +30,7 @@ The costs and limits of this result:
 
 GeoParquet is not the only choice. So I also raced this format against two ready-made ways to do the same job in a browser. I wrote the rule before I built a rival, and I chose all settings on separate tuning views.
 
-**Format 1 lost.** Ordinary map tiles in [PMTiles](https://docs.protomaps.com/pmtiles/), with one file for each period, needed about half its bytes and a third of its time ([rule and result](../race/RULE.md)). So I built format 2 and raced again on 240 new test views ([rule and result](../stage3/RULE.md)):
+**Format 1 lost.** Ordinary map tiles in [PMTiles](https://docs.protomaps.com/pmtiles/), with one file for each period, needed about half its bytes and a third of its time ([rule and result](../race/RULE.md)). So I built format 2 and raced again on 240 new test views ([rule and result](../capsule/RULE.md)):
 
 | Median per view | Download, Mumbai | Download, Los Angeles | Load time in Chrome | Coordinates |
 |---|---:|---:|---:|---|
@@ -63,7 +63,7 @@ A second builder works on one small part of the map at a time, so the data does 
 | Build time (M3 Pro, 8 workers) | 63 s | 262 s | 25 min |
 | Correct answers | 120 of 120 | 120 of 120 | 120 of 120 |
 
-**The file grows 20 times, and the download per view stays the same.** The first run failed my rule: the builder used too much memory, and I had placed the copies too near each other. The rule, the failed run and the fixes are in [`stage2/scale.py`](../stage2/scale.py).
+**The file grows 20 times, and the download per view stays the same.** The first run failed my rule: the builder used too much memory, and I had placed the copies too near each other. The rule, the failed run and the fixes are in [`forge/scale.py`](../forge/scale.py).
 
 ## Load time
 
@@ -89,8 +89,8 @@ The download and request rows use the 120 Mumbai test views. The load times use 
 I wrote each rule and committed it before the result existed.
 
 1. **Limit check:** is there enough to save, even with a perfect layout?
-2. **Opponents first:** I tuned the GeoParquet layouts before I built my own format. The stop rule is in [`stage1/views.py`](../stage1/views.py).
-3. **Go or no-go:** the format needed at most half the bytes of the best GeoParquet, no group worse, at most 3 times the storage, and every answer correct. The rule is in [`stage1/final.py`](../stage1/final.py).
+2. **Opponents first:** I tuned the GeoParquet layouts before I built my own format. The stop rule is in [`dig/views.py`](../dig/views.py).
+3. **Go or no-go:** the format needed at most half the bytes of the best GeoParquet, no group worse, at most 3 times the storage, and every answer correct. The rule is in [`dig/final.py`](../dig/final.py).
 
 I tuned all layouts on 60 separate views. The 240 test views cover quiet and busy areas, and early, middle and late dates.
 

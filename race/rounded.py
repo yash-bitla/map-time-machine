@@ -28,7 +28,7 @@ def main(city):
         w = w or pq.ParquetWriter(tmp, t.schema, compression="zstd")
         w.write_table(t)
     w.close()
-    subprocess.run(["uv", "run", "-q", d.parent.parent / "stage2" / "build.py", d / "race" / "ours_rounded.mtm", tmp], check=True)
+    subprocess.run(["uv", "run", "-q", d.parent.parent / "forge" / "build.py", d / "race" / "ours_rounded.mtm", tmp], check=True)
     tmp.unlink()
 
 

@@ -1,4 +1,4 @@
-// Reads the Map Time Machine formats 1 (stage1/mtm.py) and 2 (stage3/pack.py) by byte ranges. Runs in the browser and in Node.
+// Reads the Map Time Machine formats 1 (dig/mtm.py) and 2 (capsule/pack.py) by byte ranges. Runs in the browser and in Node.
 import { decompress } from './vendor/fzstd.js';
 
 export const DAY = 86400;
@@ -67,7 +67,7 @@ function decodePiece(raw, d0) {
   return rows;
 }
 
-// Format 2, see stage3/pack.py.
+// Format 2, see capsule/pack.py.
 function decodePiece2(buf, d0, words) {
   let raw, p;
   const num = () => { let v = 0, m = 1, b; do { b = raw[p++]; v += (b & 127) * m; m *= 128; } while (b > 127); return v; };
@@ -260,7 +260,7 @@ export class Reader {
     return { last: raw[0] === 1, first, col, len: unplanes(raw, 9 + 12 * n, n, 4) };
   }
 
-  // Format 2, see stage3/index.py. A leaf has the cells and the periods of each block.
+  // Format 2, see capsule/index.py. A leaf has the cells and the periods of each block.
   node2(raw) {
     const dv = new DataView(raw.buffer, raw.byteOffset), last = raw[0] === 1, first = Number(dv.getBigUint64(1, true)), n = dv.getUint16(9, true);
     let pos = 11;

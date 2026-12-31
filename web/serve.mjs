@@ -1,5 +1,5 @@
 // A static file server with byte ranges, for this computer only.
-// The map file is data/<city>/f2.mtm (format 2, made by stage3/build.py).
+// The map file is data/<city>/f2.mtm (format 2, made by capsule/build.py).
 // Usage: node web/serve.mjs            as fast as possible
 //        RTT=60 MBPS=20 node web/serve.mjs     wait 60 ms per request, all answers share 20 Mbit/s
 import http from 'node:http';

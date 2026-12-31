@@ -25,7 +25,7 @@ One file has three parts:
 | Index | A small tree. Each node has up to 16 entries, grouped by place and time |
 | Pieces | One place for one period: photo rows, then diary rows, compressed with ZSTD |
 
-To show a view, the reader walks the tree from the top and keeps only the branches that match the box and the date. Then it fetches the matching pieces with HTTP range requests, which ask for only a part of a file. The exact layout is in [`stage1/mtm.py`](../stage1/mtm.py).
+To show a view, the reader walks the tree from the top and keeps only the branches that match the box and the date. Then it fetches the matching pieces with HTTP range requests, which ask for only a part of a file. The exact layout is in [`dig/mtm.py`](../dig/mtm.py).
 
 ## Format 2
 
@@ -34,7 +34,7 @@ The table above describes format 1. The map page uses format 2, which has the sa
 - **Smaller shapes.** OSM coordinates are whole numbers, so each point is stored as a small step from the point before.
 - **A simpler index.** Each place has fixed cells and its own list of periods, so the index does not repeat boxes.
 
-Format 2 needs 0.57 of the bytes of format 1. The builder is [`stage3/build.py`](../stage3/build.py), and the reader for both formats is [`web/reader.js`](../web/reader.js).
+Format 2 needs 0.57 of the bytes of format 1. The builder is [`capsule/build.py`](../capsule/build.py), and the reader for both formats is [`web/reader.js`](../web/reader.js).
 
 ## The color of the sea
 

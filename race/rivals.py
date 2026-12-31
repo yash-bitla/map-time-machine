@@ -25,7 +25,7 @@ import pyarrow.parquet as pq
 import shapely
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "stage1"))
+sys.path.insert(0, str(ROOT / "dig"))
 import opponents as op
 from fetch import CITIES
 
@@ -77,7 +77,7 @@ def tiles(city, d, zoom, budget):
 
 
 def duck(city, d, group, budget):
-    """Sorted by place and time like the best GeoParquet of stage 1. DuckDB skips whole row groups, not pages."""
+    """Sorted by place and time like the best GeoParquet of dig/opponents.py. DuckDB skips whole row groups, not pages."""
     _, _, slim, c, _ = op.load(city)
     ids, out = np.asarray(slim["osm_id"]), []
     for i, (a, b) in enumerate(op.periods(c, budget) if budget else [(op.T_MIN, op.T_MAX)]):

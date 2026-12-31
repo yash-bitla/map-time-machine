@@ -24,9 +24,9 @@ All cities and dates are in one file: [`web/cities.json`](../web/cities.json). T
 2. Download the history and build the file:
 
    ```bash
-   uv run stage1/fetch.py pune
-   uv run stage1/clean.py pune
-   WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/pune/f2.mtm data/pune/states.parquet
+   uv run dig/fetch.py pune
+   uv run dig/clean.py pune
+   WORDS=20 LAM=1e-5 CELL=8000 uv run capsule/build.py data/pune/f2.mtm data/pune/states.parquet
    ```
 
 3. Run `node web/lists.mjs`. It puts the start of each map file into the page, which saves one trip. The page also works without this step.

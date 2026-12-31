@@ -39,9 +39,9 @@ You need [uv](https://docs.astral.sh/uv/), Node (I used version 26) and a free k
 3. Download the history of Mumbai, build the map file and start the page:
 
    ```bash
-   uv run stage1/fetch.py mumbai       # download the history (about 4 minutes)
-   uv run stage1/clean.py mumbai       # one table of states
-   WORDS=20 LAM=1e-5 CELL=8000 uv run stage3/build.py data/mumbai/f2.mtm data/mumbai/states.parquet   # the map file (about 30 seconds)
+   uv run dig/fetch.py mumbai       # download the history (about 4 minutes)
+   uv run dig/clean.py mumbai       # one table of states
+   WORDS=20 LAM=1e-5 CELL=8000 uv run capsule/build.py data/mumbai/f2.mtm data/mumbai/states.parquet   # the map file (about 30 seconds)
    node web/serve.mjs                  # start the page
    ```
 
@@ -55,9 +55,9 @@ The key has a daily limit. If the download stops, run the same command again lat
 The page also has a button for Los Angeles, and opens there without the address above. It works after you build its file. The download took about 34 minutes and the build about 4 minutes.
 
 ```bash
-uv run stage1/fetch.py la
-uv run stage1/clean.py la
-WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000 uv run stage3/build.py data/la/f2.mtm data/la/states.parquet
+uv run dig/fetch.py la
+uv run dig/clean.py la
+WORDS=60 LAM=3e-5 CELL=2000 BLOCK=250000 ROOT=3000 uv run capsule/build.py data/la/f2.mtm data/la/states.parquet
 ```
 
 </details>
@@ -76,10 +76,11 @@ The map data is not in this repo, because the two map files need 1.8 GB. The scr
 
 | Folder | What it does |
 |---|---|
+| [`dig/`](dig) | Digs up the past: downloads and cleans the map history. Also has format 1 and the comparison with GeoParquet |
+| [`forge/`](forge) | Makes the heavy things: larger map files with little memory, and a filter for the full OpenStreetMap history file |
+| [`capsule/`](capsule) | The time capsule: format 2, the file that the map page opens |
 | [`web/`](web) | The map page, and the reader that finds the right bytes in a map file |
-| [`stage1/`](stage1) | Download and clean the history, format 1, and the comparison with GeoParquet |
-| [`stage2/`](stage2) | Build larger files with little memory, and a filter for the full OpenStreetMap history file |
-| [`stage3/`](stage3) | Format 2, which the map page uses |
+| [`detective/`](detective) | Finds the date of a map picture from the clues in it ([blog post](https://yashbitla.com/blog/dating-map-pictures/)) |
 | [`race/`](race) | The race against map tiles (PMTiles) and DuckDB in the browser |
 | [`docs/`](docs) | The details |
 

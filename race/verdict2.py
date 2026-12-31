@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""The result of the second race against stage3/RULE.md. Usage: python3 race/verdict2.py"""
+"""The result of the second race against capsule/RULE.md. Usage: python3 race/verdict2.py"""
 import json
 import pathlib
 import random
